@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.0.0
+ * Version: 1.1.1
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -205,14 +205,14 @@ function seo_auto_connector_render_settings() {
 
     if (isset($_POST['seo_auto_action']) && check_admin_referer('seo_auto_settings_nonce')) {
         if ($_POST['seo_auto_action'] === 'save_publish_opts') {
-            if (isset($_POST['default_category'])) {
-                update_option(SEO_AUTO_OPT_CATEGORY, (int) $_POST['default_category'], false);
+            if (isset($_POST['seo_auto_default_category'])) {
+                update_option(SEO_AUTO_OPT_CATEGORY, (int) $_POST['seo_auto_default_category'], false);
             }
-            if (isset($_POST['post_type'])) {
-                update_option(SEO_AUTO_OPT_POST_TYPE, sanitize_key($_POST['post_type']), false);
+            if (isset($_POST['seo_auto_post_type'])) {
+                update_option(SEO_AUTO_OPT_POST_TYPE, sanitize_key($_POST['seo_auto_post_type']), false);
             }
-            if (isset($_POST['post_template'])) {
-                update_option(SEO_AUTO_OPT_TEMPLATE, sanitize_text_field($_POST['post_template']), false);
+            if (isset($_POST['seo_auto_post_template'])) {
+                update_option(SEO_AUTO_OPT_TEMPLATE, sanitize_text_field($_POST['seo_auto_post_template']), false);
             }
             echo '<div class="notice notice-success"><p>发布设置（文章类型 / 分类 / 模板）已保存。</p></div>';
         } elseif ($_POST['seo_auto_action'] === 'regen_token') {
@@ -233,15 +233,15 @@ function seo_auto_connector_render_settings() {
     $templates   = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.1)</h1>
-      <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接类型选 <code>自建站 Webhook</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.1.1)</h1>
+      <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">
         <tr>
           <th scope="row">Webhook 接收地址</th>
           <td>
             <input type="text" readonly class="large-text code" value="<?php echo esc_attr($webhookUrl); ?>" onclick="this.select();" />
-            <p class="description">粘贴到 SEO Matrix 中控台的 <strong>自建站接收接口 (Webhook URL)</strong>。</p>
+            <p class="description">粘贴到 SEO Matrix 中控台的 <strong>接收接口 (Webhook URL)</strong>。</p>
           </td>
         </tr>
         <tr>
@@ -274,7 +274,7 @@ function seo_auto_connector_render_settings() {
           <tr>
             <th scope="row">目标文章类型 (Post Type)</th>
             <td>
-              <select name="post_type">
+              <select name="seo_auto_post_type">
                 <?php foreach ($postTypes as $pt) : ?>
                   <?php if ($pt->name === 'attachment') continue; ?>
                   <option value="<?php echo esc_attr($pt->name); ?>" <?php selected($currentType, $pt->name); ?>>
@@ -288,7 +288,7 @@ function seo_auto_connector_render_settings() {
           <tr>
             <th scope="row">默认文章分类 (仅 post 生效)</th>
             <td>
-              <select name="default_category">
+              <select name="seo_auto_default_category">
                 <?php foreach ($categories as $cat) : ?>
                   <option value="<?php echo (int) $cat->term_id; ?>" <?php selected($currentCat, (int) $cat->term_id); ?>>
                     <?php echo esc_html($cat->name); ?> (ID: <?php echo (int) $cat->term_id; ?>)
@@ -300,7 +300,7 @@ function seo_auto_connector_render_settings() {
           <tr>
             <th scope="row">文章/Elementor 模板</th>
             <td>
-              <select name="post_template">
+              <select name="seo_auto_post_template">
                 <option value="default" <?php selected($currentTpl, 'default'); ?>>默认模板 (推荐，自动走 Elementor Theme Builder Single Post)</option>
                 <option value="elementor_header_footer" <?php selected($currentTpl, 'elementor_header_footer'); ?>>Elementor 全宽 (elementor_header_footer)</option>
                 <?php foreach ($templates as $tplFile => $tplName) : ?>
