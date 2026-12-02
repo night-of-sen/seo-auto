@@ -7,6 +7,7 @@ import { createDatabase } from '../src/db/sqlite.js';
 import { fetchFeaturedImage } from '../src/media/images.js';
 import { submitToIndexNow } from '../src/indexing/indexnow.js';
 import { formatDailyReport } from '../src/notify/notifier.js';
+import { buildSiteProfileFromSnapshot } from '../src/ai/siteAnalyzer.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -108,4 +109,38 @@ test('fetchFeaturedImage and submitToIndexNow work cleanly in mock mode', async 
     publishedUrl: 'https://defengstructures.com/prefab-steel-warehouse/',
   });
   assert.equal(idx.status, 'mock_submitted');
+});
+
+test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboarding', async () => {
+  const result = await buildSiteProfileFromSnapshot({
+    snapshot: {
+      domain: 'https://defengstructures.com',
+      title: 'Defeng Steel Structures | Prefab Warehouses',
+      description: 'Steel warehouse manufacturer',
+      language: 'en',
+      is_wordpress: true,
+      excerpt: 'Heavy-duty prefabricated steel structures.',
+      existing_urls: [
+        'https://defengstructures.com/steel-warehouse-solutions/',
+        'https://defengstructures.com/metal-factory-cost/',
+      ],
+    },
+  });
+  assert.equal(result.site_id, 'defengstructures');
+  assert.equal(result.config_block.type, 'wordpress');
+  assert.equal(result.config_block.style_profile, 'b2b-industrial');
+  assert.ok(result.config_block.auto_discovery.seed_keywords.length >= 3);
+
+  const store = createDatabase(':memory:');
+  try {
+    const imported = store.saveExistingLinks('defengstructures', [
+      'https://defengstructures.com/steel-warehouse-solutions/',
+      'https://defengstructures.com/metal-factory-cost/',
+    ]);
+    assert.equal(imported, 2);
+    const links = store.getRecentPublishedLinks('defengstructures', 5);
+    assert.equal(links.length, 2);
+  } finally {
+    store.close();
+  }
 });

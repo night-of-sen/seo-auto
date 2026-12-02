@@ -57,3 +57,23 @@ class DiscoverResponse(BaseModel):
     mock_mode: bool
     ideas: List[KeywordIdea] = Field(default_factory=list)
     cost_usd: float = 0.0
+
+
+class SiteAnalyzeRequest(BaseModel):
+    domain: str = Field(..., min_length=4, max_length=255)
+    max_sitemap_urls: int = Field(default=30, ge=1, le=100)
+    mock: Optional[bool] = None
+
+
+class SiteAnalyzeResponse(BaseModel):
+    domain: str
+    mock_mode: bool
+    title: str = ""
+    description: str = ""
+    language: str = "en"
+    is_wordpress: bool = False
+    h1: str = ""
+    h2: List[str] = Field(default_factory=list)
+    nav_items: List[str] = Field(default_factory=list)
+    excerpt: str = ""
+    existing_urls: List[str] = Field(default_factory=list)

@@ -86,13 +86,22 @@ curl -X POST http://127.0.0.1:3100/api/reports/daily \
   -H "Authorization: Bearer change_me_to_a_random_32char_token"
 ```
 
+### 5. 新站冷启动自动分析（输入域名自动生成 `targets.json` 配置 + 导入内链库）
+```bash
+curl -s -X POST http://127.0.0.1:3100/api/sites/analyze \
+  -H "Authorization: Bearer change_me_to_a_random_32char_token" \
+  -H "Content-Type: application/json" \
+  -d '{"domain":"https://defengstructures.com","import_existing_links":true}'
+```
+
 ---
 
 ## 进阶模块说明
 1. **自动挖词与低峰期定时喂词（Cron）**：在 `.env` 开启 `AUTO_FEED_ENABLED=true`（默认每天 UTC 03:00 执行），自动按 `targets.json` 中各站点的 `auto_discovery.seed_keywords` 调用 DataForSEO Labs 挖掘低难度长尾词并去重入队。
-2. **自动配图（Featured Image）**：支持 Pexels / Unsplash（`.env` 配置 `IMAGE_PROVIDER` 与对应 Key），WordPress 站自动下载上传至媒体库并绑定 `featured_media`；SaaS Webhook 自动携带 `featured_image` 对象。
-3. **自动推送收录（IndexNow）**：文章正式发布后自动提交至 `api.indexnow.org`（覆盖 Bing / Yandex / Copilot / ChatGPT 搜索索引），在 `targets.json` 填写各站的 `indexnow_key` 并在网站根目录放置 `<key>.txt` 即可生效。
-4. **每日战报与失败告警**：在 `.env` 配置 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` 和/或 `FEISHU_WEBHOOK_URL`，即可自动接收任务最终失败告警和每日汇总战报。
+2. **新站自动检测与画像生成**：调用 `POST /api/sites/analyze` 传入任意域名，系统自动抓取首页与 Sitemap，识别是否为 WordPress、提炼 `brand_voice`、推荐 `seed_keywords` 与 `cta` 并返回可直接粘贴进 `targets.json` 的配置块，同时可将站点现有页面一键导入内链库。
+3. **自动配图（Featured Image）**：支持 Pexels / Unsplash（`.env` 配置 `IMAGE_PROVIDER` 与对应 Key），WordPress 站自动下载上传至媒体库并绑定 `featured_media`；SaaS Webhook 自动携带 `featured_image` 对象。
+4. **自动推送收录（IndexNow）**：文章正式发布后自动提交至 `api.indexnow.org`（覆盖 Bing / Yandex / Copilot / ChatGPT 搜索索引），在 `targets.json` 填写各站的 `indexnow_key` 并在网站根目录放置 `<key>.txt` 即可生效。
+5. **每日战报与失败告警**：在 `.env` 配置 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` 和/或 `FEISHU_WEBHOOK_URL`，即可自动接收任务最终失败告警和每日汇总战报。
 
 ---
 

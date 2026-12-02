@@ -1,13 +1,21 @@
 from fastapi import FastAPI, HTTPException
 
 from .config import settings
-from .models import ScrapeRequest, ScrapeResponse, DiscoverRequest, DiscoverResponse
+from .models import (
+    ScrapeRequest,
+    ScrapeResponse,
+    DiscoverRequest,
+    DiscoverResponse,
+    SiteAnalyzeRequest,
+    SiteAnalyzeResponse,
+)
 from .dataforseo import (
     build_mock_serp,
     fetch_live_serp,
     build_mock_discover,
     fetch_live_discover,
 )
+from .analyzer import build_mock_site_analysis, analyze_live_site
 
 app = FastAPI(title="SEO Auto Python Scraper", version="1.1.0")
 
@@ -76,3 +84,17 @@ async def discover_keywords(req: DiscoverRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Keyword discovery failed: {exc}")
+
+
+@app.post("/analyze-site", response_model=SiteAnalyzeResponse)
+async def analyze_site(req: SiteAnalyzeRequest):
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    if use_mock:
+        return build_mock_site_analysis(req.domain)
+
+    try:
+        return await analyze_live_site(req.domain, max_sitemap_urls=req.max_sitemap_urls)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Site analysis failed: {exc}")

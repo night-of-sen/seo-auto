@@ -1,7 +1,9 @@
 import express from 'express';
+import axios from 'axios';
 import { parse } from 'csv-parse/sync';
 import { config, getSiteConfig, loadTargets } from '../config.js';
 import { runAutoDiscoveryForSite, runDailyReport } from '../scheduler/cron.js';
+import { buildSiteProfileFromSnapshot } from '../ai/siteAnalyzer.js';
 
 export function createApiRouter({ store, scrapeQueue }) {
   const router = express.Router();
@@ -198,6 +200,50 @@ export function createApiRouter({ store, scrapeQueue }) {
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: err.message });
+    }
+  });
+
+  /**
+   * Auto-analyze a domain (homepage + sitemap) and generate a ready-to-paste targets.json config block:
+   * { "domain": "https://example.com", "site_id": "mysite", "import_existing_links": true }
+   */
+  router.post('/sites/analyze', async (req, res) => {
+    try {
+      const { domain, site_id, import_existing_links = false, max_sitemap_urls = 30 } = req.body || {};
+      if (!domain) {
+        return res.status(400).json({ error: 'domain is required (e.g. "https://example.com")' });
+      }
+
+      const scrapeResp = await axios.post(
+        `${config.scraperUrl}/analyze-site`,
+        {
+          domain,
+          max_sitemap_urls: Number(max_sitemap_urls) || 30,
+          mock: config.mockMode,
+        },
+        { timeout: 30_000 }
+      );
+
+      const snapshot = scrapeResp.data;
+      const result = await buildSiteProfileFromSnapshot({ snapshot, siteId: site_id });
+
+      let importedLinksCount = 0;
+      if (import_existing_links && snapshot.existing_urls?.length) {
+        importedLinksCount = store.saveExistingLinks(result.site_id, snapshot.existing_urls);
+      }
+
+      res.json({
+        site_id: result.site_id,
+        mock_mode: result.mock_mode,
+        detected_wordpress: snapshot.is_wordpress,
+        discovered_existing_urls: snapshot.existing_urls?.length || 0,
+        imported_internal_links: importedLinksCount,
+        suggested_targets_entry: {
+          [result.site_id]: result.config_block,
+        },
+      });
+    } catch (err) {
+      res.status(400).json({ error: `Site analysis failed: ${err.message}` });
     }
   });
 

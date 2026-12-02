@@ -68,3 +68,15 @@ def test_mock_discover():
     assert data["mock_mode"] is True
     assert len(data["ideas"]) == 5
     assert all(i["keyword_difficulty"] <= 30 for i in data["ideas"])
+
+
+def test_mock_analyze_site():
+    res = client.post(
+        "/analyze-site",
+        json={"domain": "https://defengstructures.com", "mock": True},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mock_mode"] is True
+    assert data["is_wordpress"] is True
+    assert len(data["existing_urls"]) >= 2

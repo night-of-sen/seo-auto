@@ -66,6 +66,18 @@ export function createDatabase(dbPath) {
     }
   }
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS existing_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      title TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_existing_links_site ON existing_links(site_id);
+  `);
+
   const insertStmt = db.prepare(`
     INSERT INTO articles (idempotency_key, site_id, keyword, intent, publish_status, state)
     VALUES (?, ?, ?, ?, ?, 'queued_scrape')
@@ -156,8 +168,25 @@ export function createDatabase(dbPath) {
       };
     },
 
+    saveExistingLinks(siteId, urls = []) {
+      const stmt = db.prepare(`
+        INSERT OR IGNORE INTO existing_links (site_id, url, title)
+        VALUES (?, ?, ?)
+      `);
+      let inserted = 0;
+      for (const rawUrl of urls) {
+        if (!rawUrl || typeof rawUrl !== 'string') continue;
+        // Derive a readable anchor hint from the URL slug
+        const slug = rawUrl.replace(/\/+$/, '').split('/').pop() || rawUrl;
+        const title = slug.replace(/[-_]+/g, ' ').trim();
+        const info = stmt.run(siteId, rawUrl, title);
+        if (info.changes > 0) inserted += 1;
+      }
+      return inserted;
+    },
+
     getRecentPublishedLinks(siteId, limit = 8) {
-      return db
+      const published = db
         .prepare(
           `SELECT keyword, published_url,
                   json_extract(generated_json, '$.title') AS title
@@ -167,6 +196,21 @@ export function createDatabase(dbPath) {
            LIMIT ?`
         )
         .all(siteId, limit);
+
+      if (published.length >= limit) return published;
+
+      const remaining = limit - published.length;
+      const existing = db
+        .prepare(
+          `SELECT title AS keyword, url AS published_url, title
+           FROM existing_links
+           WHERE site_id = ?
+           ORDER BY id DESC
+           LIMIT ?`
+        )
+        .all(siteId, remaining);
+
+      return [...published, ...existing];
     },
 
     listArticles({ siteId, state, limit = 50, offset = 0 } = {}) {
