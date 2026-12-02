@@ -3,11 +3,14 @@ from typing import List
 import httpx
 
 from .config import settings
-from .models import CompetitorOutline, ScrapeResponse
+from .models import CompetitorOutline, ScrapeResponse, DiscoverResponse, KeywordIdea
 from .extractor import fetch_competitor_outline
 
 DATAFORSEO_SERP_ENDPOINT = (
     "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
+)
+DATAFORSEO_DISCOVER_ENDPOINT = (
+    "https://api.dataforseo.com/v3/dataforseo_labs/google/keyword_suggestions/live"
 )
 
 
@@ -187,5 +190,120 @@ async def fetch_live_serp(
             people_also_ask=paa_questions[:8],
             related_searches=related_searches[:8],
             competitors=competitors,
+            cost_usd=cost_usd,
+        )
+
+
+def build_mock_discover(
+    seed_keyword: str,
+    limit: int,
+    max_difficulty: int,
+    min_search_volume: int,
+) -> DiscoverResponse:
+    """Deterministic zero-cost long-tail keyword discovery mock."""
+    templates = [
+        (f"{seed_keyword} cost per square meter", 480, 22, 3.4, "commercial"),
+        (f"best {seed_keyword} manufacturers", 390, 28, 4.1, "commercial"),
+        (f"{seed_keyword} design specifications", 320, 18, 2.2, "informational"),
+        (f"{seed_keyword} installation timeline", 260, 15, 1.9, "informational"),
+        (f"custom {seed_keyword} vs traditional", 210, 24, 2.8, "commercial"),
+        (f"{seed_keyword} maintenance checklist", 170, 14, 1.5, "informational"),
+        (f"how to choose {seed_keyword} supplier", 140, 19, 3.1, "commercial"),
+        (f"{seed_keyword} compliance standards", 110, 16, 1.8, "informational"),
+    ]
+    ideas = [
+        KeywordIdea(
+            keyword=kw,
+            search_volume=vol,
+            keyword_difficulty=kd,
+            cpc=cpc,
+            intent=intent,
+        )
+        for kw, vol, kd, cpc, intent in templates
+        if kd <= max_difficulty and vol >= min_search_volume
+    ][:limit]
+
+    return DiscoverResponse(
+        seed_keyword=seed_keyword,
+        mock_mode=True,
+        ideas=ideas,
+        cost_usd=0.0,
+    )
+
+
+async def fetch_live_discover(
+    seed_keyword: str,
+    location_code: int,
+    language_code: str,
+    limit: int,
+    max_difficulty: int,
+    min_search_volume: int,
+) -> DiscoverResponse:
+    """Query DataForSEO Labs keyword_suggestions/live for low-difficulty long-tail keywords."""
+    if not settings.dataforseo_login or not settings.dataforseo_password:
+        raise ValueError(
+            "DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD must be set when MOCK_MODE=false"
+        )
+
+    payload = [
+        {
+            "keyword": seed_keyword,
+            "location_code": location_code,
+            "language_code": language_code,
+            "include_serp_info": False,
+            "limit": min(100, limit * 3),
+            "filters": [
+                ["keyword_info.search_volume", ">=", min_search_volume],
+                "and",
+                ["keyword_properties.keyword_difficulty", "<=", max_difficulty],
+            ],
+            "order_by": ["keyword_info.search_volume,desc"],
+        }
+    ]
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            DATAFORSEO_DISCOVER_ENDPOINT,
+            json=payload,
+            auth=(settings.dataforseo_login, settings.dataforseo_password),
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+        tasks = data.get("tasks") or []
+        if not tasks or tasks[0].get("status_code") != 20000:
+            msg = tasks[0].get("status_message") if tasks else "Empty DataForSEO response"
+            raise RuntimeError(f"DataForSEO Labs error: {msg}")
+
+        task = tasks[0]
+        cost_usd = float(task.get("cost") or 0.0)
+        result_list = task.get("result") or []
+        items = result_list[0].get("items", []) if result_list else []
+
+        ideas: List[KeywordIdea] = []
+        for item in items:
+            kw = item.get("keyword")
+            if not kw:
+                continue
+            kw_info = item.get("keyword_info") or {}
+            kw_props = item.get("keyword_properties") or {}
+            intent_info = item.get("search_intent_info") or {}
+
+            ideas.append(
+                KeywordIdea(
+                    keyword=kw,
+                    search_volume=int(kw_info.get("search_volume") or 0),
+                    keyword_difficulty=int(kw_props.get("keyword_difficulty") or 0),
+                    cpc=float(kw_info.get("cpc") or 0.0),
+                    intent=str(intent_info.get("main_intent") or "informational"),
+                )
+            )
+            if len(ideas) >= limit:
+                break
+
+        return DiscoverResponse(
+            seed_keyword=seed_keyword,
+            mock_mode=False,
+            ideas=ideas,
             cost_usd=cost_usd,
         )

@@ -1,10 +1,15 @@
 from fastapi import FastAPI, HTTPException
 
 from .config import settings
-from .models import ScrapeRequest, ScrapeResponse
-from .dataforseo import build_mock_serp, fetch_live_serp
+from .models import ScrapeRequest, ScrapeResponse, DiscoverRequest, DiscoverResponse
+from .dataforseo import (
+    build_mock_serp,
+    fetch_live_serp,
+    build_mock_discover,
+    fetch_live_discover,
+)
 
-app = FastAPI(title="SEO Auto Python Scraper", version="1.0.0")
+app = FastAPI(title="SEO Auto Python Scraper", version="1.1.0")
 
 
 @app.get("/health")
@@ -42,3 +47,32 @@ async def scrape_keyword(req: ScrapeRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"SERP scrape failed: {exc}")
+
+
+@app.post("/discover", response_model=DiscoverResponse)
+async def discover_keywords(req: DiscoverRequest):
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    location_code = req.location_code or settings.dataforseo_location_code
+    language_code = req.language_code or settings.dataforseo_language_code
+
+    if use_mock:
+        return build_mock_discover(
+            seed_keyword=req.seed_keyword,
+            limit=req.limit,
+            max_difficulty=req.max_difficulty,
+            min_search_volume=req.min_search_volume,
+        )
+
+    try:
+        return await fetch_live_discover(
+            seed_keyword=req.seed_keyword,
+            location_code=location_code,
+            language_code=language_code,
+            limit=req.limit,
+            max_difficulty=req.max_difficulty,
+            min_search_volume=req.min_search_volume,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Keyword discovery failed: {exc}")

@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import axios from 'axios';
 import { config } from '../config.js';
 
-export async function publishToWebhook({ site, article, renderedHtml, publishStatus }) {
+export async function publishToWebhook({
+  site,
+  article,
+  renderedHtml,
+  publishStatus,
+  featuredImage,
+}) {
   const pub = site.publish || {};
   const status = publishStatus || pub.default_status || 'publish';
 
@@ -29,6 +35,7 @@ export async function publishToWebhook({ site, article, renderedHtml, publishSta
     meta_title: article.meta_title,
     meta_description: article.meta_description,
     focus_keyword: article.focus_keyword,
+    featured_image: featuredImage || null,
     summary_bullets: article.summary_bullets,
     content_html: renderedHtml,
     faq: article.faq,

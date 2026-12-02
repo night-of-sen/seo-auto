@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { parseAndValidateArticle } from '../src/ai/validator.js';
 import { renderArticleHtml } from '../src/templates/renderer.js';
 import { createDatabase } from '../src/db/sqlite.js';
+import { fetchFeaturedImage } from '../src/media/images.js';
+import { submitToIndexNow } from '../src/indexing/indexnow.js';
+import { formatDailyReport } from '../src/notify/notifier.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -76,7 +79,33 @@ test('SQLite store enforces idempotency deduplication and drip-feed slot spacing
     const slot2 = store.reserveDripPublishDelayMs('defengstructures', { dailyLimit: 8, dripIntervalMinutes: 90 });
     // dailyLimit=8 => 180 min spacing (>= 90 min dripIntervalMinutes)
     assert.ok(slot2.delayMs >= 179 * 60 * 1000, `Expected >= 179m delay, got ${slot2.delayMs}`);
+
+    store.updateState(first.article.id, 'published', {
+      published_url: 'https://defengstructures.com/prefab-steel-warehouse/',
+      featured_image_url: 'https://images.pexels.com/photos/mock.jpeg',
+      indexed_status: 'mock_submitted',
+    });
+    const summary = store.getDailySummary();
+    assert.equal(summary.totals.total_published, 1);
+    const report = formatDailyReport({ mockMode: true, ...summary });
+    assert.match(report.title, /每日自动化战报/);
+    assert.match(report.body, /defengstructures/);
   } finally {
     store.close();
   }
+});
+
+test('fetchFeaturedImage and submitToIndexNow work cleanly in mock mode', async () => {
+  const img = await fetchFeaturedImage({
+    keyword: 'prefab steel warehouse',
+    site: { name: 'Defeng Steel Structures' },
+  });
+  assert.ok(img?.url);
+  assert.equal(img.mockMode, true);
+
+  const idx = await submitToIndexNow({
+    site: { id: 'defengstructures', indexing: { enabled: true } },
+    publishedUrl: 'https://defengstructures.com/prefab-steel-warehouse/',
+  });
+  assert.equal(idx.status, 'mock_submitted');
 });

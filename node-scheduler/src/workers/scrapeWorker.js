@@ -3,6 +3,7 @@ import axios from 'axios';
 import { config, getSiteConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { QUEUE_NAMES } from '../queues/index.js';
+import { sendFailureAlert } from '../notify/notifier.js';
 
 export function startScrapeWorker({ connection, store, generateQueue }) {
   const worker = new Worker(
@@ -49,12 +50,23 @@ export function startScrapeWorker({ connection, store, generateQueue }) {
     }
   );
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', async (job, err) => {
     const articleId = job?.data?.articleId;
+    const row = articleId ? store.getArticleById(articleId) : null;
     if (articleId) {
       store.updateState(articleId, 'failed_scrape', { error_message: err.message });
     }
     logger.error('Scrape job failed', { jobId: job?.id, articleId, err: err.message });
+
+    if (job && job.attemptsMade >= (job.opts?.attempts || 1)) {
+      await sendFailureAlert({
+        stage: 'scrape',
+        siteId: row?.site_id,
+        keyword: row?.keyword,
+        articleId,
+        errorMessage: err.message,
+      }).catch(() => {});
+    }
   });
 
   return worker;

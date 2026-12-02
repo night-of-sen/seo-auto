@@ -73,6 +73,27 @@ curl -H "Authorization: Bearer change_me_to_a_random_32char_token" http://127.0.
 curl -H "Authorization: Bearer change_me_to_a_random_32char_token" http://127.0.0.1:3100/api/articles
 ```
 
+### 4. 一键触发自动挖词 & 每日战报测试
+```bash
+# 按站点种子词自动挖掘长尾词并去重入队
+curl -X POST http://127.0.0.1:3100/api/discover \
+  -H "Authorization: Bearer change_me_to_a_random_32char_token" \
+  -H "Content-Type: application/json" \
+  -d '{"site_id":"defengstructures","limit":3}'
+
+# 立即触发一次每日战报（验证 Telegram / 飞书 Webhook 推送）
+curl -X POST http://127.0.0.1:3100/api/reports/daily \
+  -H "Authorization: Bearer change_me_to_a_random_32char_token"
+```
+
+---
+
+## 进阶模块说明
+1. **自动挖词与低峰期定时喂词（Cron）**：在 `.env` 开启 `AUTO_FEED_ENABLED=true`（默认每天 UTC 03:00 执行），自动按 `targets.json` 中各站点的 `auto_discovery.seed_keywords` 调用 DataForSEO Labs 挖掘低难度长尾词并去重入队。
+2. **自动配图（Featured Image）**：支持 Pexels / Unsplash（`.env` 配置 `IMAGE_PROVIDER` 与对应 Key），WordPress 站自动下载上传至媒体库并绑定 `featured_media`；SaaS Webhook 自动携带 `featured_image` 对象。
+3. **自动推送收录（IndexNow）**：文章正式发布后自动提交至 `api.indexnow.org`（覆盖 Bing / Yandex / Copilot / ChatGPT 搜索索引），在 `targets.json` 填写各站的 `indexnow_key` 并在网站根目录放置 `<key>.txt` 即可生效。
+4. **每日战报与失败告警**：在 `.env` 配置 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` 和/或 `FEISHU_WEBHOOK_URL`，即可自动接收任务最终失败告警和每日汇总战报。
+
 ---
 
 ## WordPress SEO Meta 启用说明

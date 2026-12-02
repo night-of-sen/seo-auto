@@ -3,6 +3,9 @@ import { config, getSiteConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { QUEUE_NAMES } from '../queues/index.js';
 import { publishArticle } from '../publishers/index.js';
+import { fetchFeaturedImage } from '../media/images.js';
+import { submitToIndexNow } from '../indexing/indexnow.js';
+import { sendFailureAlert } from '../notify/notifier.js';
 
 export function startPublishWorker({ connection, store }) {
   const worker = new Worker(
@@ -26,16 +29,39 @@ export function startPublishWorker({ connection, store }) {
         status: row.publish_status,
       });
 
+      // Step 1: Fetch featured image (non-blocking if unavailable)
+      const featuredImage = await fetchFeaturedImage({
+        keyword: article.focus_keyword || row.keyword,
+        site,
+      });
+
+      // Step 2: Publish to WordPress or SaaS Webhook
       const result = await publishArticle({
         site,
         article,
         renderedHtml,
         publishStatus: row.publish_status,
+        featuredImage,
       });
+
+      // Step 3: Submit to IndexNow if live-published (non-blocking)
+      let indexResult = { status: 'skipped' };
+      if ((result.status || row.publish_status) === 'publish' && result.publishedUrl) {
+        indexResult = await submitToIndexNow({
+          site,
+          publishedUrl: result.publishedUrl,
+        });
+      }
 
       store.updateState(articleId, 'published', {
         remote_post_id: result.remotePostId,
         published_url: result.publishedUrl,
+        featured_image_url: featuredImage?.url || null,
+        indexed_status: indexResult.status,
+        indexed_at:
+          indexResult.status === 'submitted' || indexResult.status === 'mock_submitted'
+            ? new Date().toISOString()
+            : null,
         published_at: new Date().toISOString(),
         error_message: null,
       });
@@ -44,10 +70,12 @@ export function startPublishWorker({ connection, store }) {
         articleId,
         siteId: row.site_id,
         publishedUrl: result.publishedUrl,
+        featuredImage: Boolean(featuredImage?.url),
+        indexedStatus: indexResult.status,
         mockMode: result.mockMode,
       });
 
-      return result;
+      return { ...result, indexedStatus: indexResult.status };
     },
     {
       connection,
@@ -55,12 +83,23 @@ export function startPublishWorker({ connection, store }) {
     }
   );
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', async (job, err) => {
     const articleId = job?.data?.articleId;
+    const row = articleId ? store.getArticleById(articleId) : null;
     if (articleId) {
       store.updateState(articleId, 'failed_publish', { error_message: err.message });
     }
     logger.error('Publish job failed', { jobId: job?.id, articleId, err: err.message });
+
+    if (job && job.attemptsMade >= (job.opts?.attempts || 1)) {
+      await sendFailureAlert({
+        stage: 'publish',
+        siteId: row?.site_id,
+        keyword: row?.keyword,
+        articleId,
+        errorMessage: err.message,
+      }).catch(() => {});
+    }
   });
 
   return worker;

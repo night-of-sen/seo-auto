@@ -50,3 +50,21 @@ def test_extract_outline_from_html():
     assert outline["h2"] == ["Structural Load Requirements", "Cost Per Square Meter"]
     assert outline["h3"] == ["Wind Load Zones"]
     assert outline["word_count"] > 15
+
+
+def test_mock_discover():
+    res = client.post(
+        "/discover",
+        json={
+            "seed_keyword": "steel warehouse",
+            "limit": 5,
+            "max_difficulty": 30,
+            "min_search_volume": 100,
+            "mock": True,
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mock_mode"] is True
+    assert len(data["ideas"]) == 5
+    assert all(i["keyword_difficulty"] <= 30 for i in data["ideas"])

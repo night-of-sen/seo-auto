@@ -1,6 +1,7 @@
 import express from 'express';
 import { parse } from 'csv-parse/sync';
 import { config, getSiteConfig, loadTargets } from '../config.js';
+import { runAutoDiscoveryForSite, runDailyReport } from '../scheduler/cron.js';
 
 export function createApiRouter({ store, scrapeQueue }) {
   const router = express.Router();
@@ -162,6 +163,42 @@ export function createApiRouter({ store, scrapeQueue }) {
 
   router.get('/stats', (req, res) => {
     res.json({ mock_mode: config.mockMode, ...store.getStats() });
+  });
+
+  /**
+   * On-demand long-tail keyword discovery & auto-enqueue for a site:
+   * { "site_id": "defengstructures", "limit": 5 }
+   */
+  router.post('/discover', async (req, res) => {
+    try {
+      const { site_id, limit } = req.body || {};
+      if (!site_id) {
+        return res.status(400).json({ error: 'site_id is required' });
+      }
+      const site = getSiteConfig(site_id);
+      const result = await runAutoDiscoveryForSite({
+        siteId: site_id,
+        site,
+        store,
+        scrapeQueue,
+        overrideLimit: limit ? Number(limit) : undefined,
+      });
+      res.status(202).json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  /**
+   * Trigger daily report immediately (useful for testing Telegram/Feishu webhook delivery)
+   */
+  router.post('/reports/daily', async (req, res) => {
+    try {
+      const result = await runDailyReport({ store });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   return router;

@@ -51,6 +51,21 @@ export function createDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_articles_site_scheduled ON articles(site_id, scheduled_publish_at);
   `);
 
+  // Safe idempotent schema migrations for existing KVM2 SQLite volumes
+  const existingCols = new Set(
+    db.prepare(`PRAGMA table_info(articles)`).all().map((c) => c.name)
+  );
+  const migrations = [
+    ['featured_image_url', 'TEXT'],
+    ['indexed_status', 'TEXT'],
+    ['indexed_at', 'TEXT'],
+  ];
+  for (const [col, colType] of migrations) {
+    if (!existingCols.has(col)) {
+      db.exec(`ALTER TABLE articles ADD COLUMN ${col} ${colType};`);
+    }
+  }
+
   const insertStmt = db.prepare(`
     INSERT INTO articles (idempotency_key, site_id, keyword, intent, publish_status, state)
     VALUES (?, ?, ?, ?, ?, 'queued_scrape')
@@ -92,6 +107,9 @@ export function createDatabase(dbPath) {
         'error_message',
         'scrape_cost_usd',
         'llm_tokens_used',
+        'featured_image_url',
+        'indexed_status',
+        'indexed_at',
       ];
 
       for (const col of allowed) {
@@ -166,7 +184,8 @@ export function createDatabase(dbPath) {
       return db
         .prepare(
           `SELECT id, site_id, keyword, intent, publish_status, state,
-                  remote_post_id, published_url, scheduled_publish_at, published_at,
+                  remote_post_id, published_url, featured_image_url, indexed_status,
+                  scheduled_publish_at, published_at,
                   scrape_cost_usd, llm_tokens_used, error_message, created_at, updated_at
            FROM articles ${clause}
            ORDER BY id DESC
@@ -182,12 +201,37 @@ export function createDatabase(dbPath) {
       const totals = db
         .prepare(
           `SELECT COUNT(*) AS total_articles,
+                  SUM(CASE WHEN state = 'published' THEN 1 ELSE 0 END) AS total_published,
                   COALESCE(SUM(scrape_cost_usd), 0) AS total_scrape_cost_usd,
                   COALESCE(SUM(llm_tokens_used), 0) AS total_llm_tokens
            FROM articles`
         )
         .get();
       return { totals, byState };
+    },
+
+    getDailySummary() {
+      const last24hBySite = db
+        .prepare(
+          `SELECT site_id,
+                  SUM(CASE WHEN state = 'published' THEN 1 ELSE 0 END) AS published,
+                  SUM(CASE WHEN state LIKE 'failed_%' THEN 1 ELSE 0 END) AS failed,
+                  SUM(CASE WHEN state NOT IN ('published') AND state NOT LIKE 'failed_%' THEN 1 ELSE 0 END) AS pending
+           FROM articles
+           WHERE updated_at >= datetime('now', '-1 day')
+           GROUP BY site_id`
+        )
+        .all();
+      const totals = db
+        .prepare(
+          `SELECT COUNT(*) AS total_articles,
+                  COALESCE(SUM(CASE WHEN state = 'published' THEN 1 ELSE 0 END), 0) AS total_published,
+                  COALESCE(SUM(scrape_cost_usd), 0) AS total_scrape_cost_usd,
+                  COALESCE(SUM(llm_tokens_used), 0) AS total_llm_tokens
+           FROM articles`
+        )
+        .get();
+      return { totals, last24hBySite };
     },
 
     close() {

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { config } from '../config.js';
+import { uploadImageToWordPress } from '../media/images.js';
 
 function buildSeoMeta(article, seoPlugin = 'rankmath') {
   if (seoPlugin === 'yoast') {
@@ -16,7 +17,13 @@ function buildSeoMeta(article, seoPlugin = 'rankmath') {
   };
 }
 
-export async function publishToWordPress({ site, article, renderedHtml, publishStatus }) {
+export async function publishToWordPress({
+  site,
+  article,
+  renderedHtml,
+  publishStatus,
+  featuredImage,
+}) {
   const pub = site.publish || {};
   const status = publishStatus || pub.default_status || 'publish';
 
@@ -27,6 +34,7 @@ export async function publishToWordPress({ site, article, renderedHtml, publishS
       remotePostId: mockId,
       publishedUrl: `${base}/${article.slug}/`,
       status,
+      featuredMediaId: featuredImage ? 'mock-media-1' : null,
       mockMode: true,
     };
   }
@@ -38,6 +46,15 @@ export async function publishToWordPress({ site, article, renderedHtml, publishS
   const authHeader =
     'Basic ' + Buffer.from(`${pub.wp_username}:${pub.wp_app_password}`).toString('base64');
 
+  const featuredMediaId = featuredImage
+    ? await uploadImageToWordPress({
+        wpApiBase: pub.wp_api_base,
+        authHeader,
+        image: featuredImage,
+        slug: article.slug,
+      })
+    : null;
+
   const payload = {
     title: article.title,
     slug: article.slug,
@@ -48,6 +65,10 @@ export async function publishToWordPress({ site, article, renderedHtml, publishS
     author: pub.author_id || 1,
     meta: buildSeoMeta(article, pub.seo_plugin),
   };
+
+  if (featuredMediaId) {
+    payload.featured_media = featuredMediaId;
+  }
 
   const url = `${pub.wp_api_base.replace(/\/$/, '')}/posts`;
   const resp = await axios.post(url, payload, {
@@ -62,6 +83,7 @@ export async function publishToWordPress({ site, article, renderedHtml, publishS
     remotePostId: String(resp.data?.id || ''),
     publishedUrl: resp.data?.link || `${site.domain}/${article.slug}/`,
     status: resp.data?.status || status,
+    featuredMediaId,
     mockMode: false,
   };
 }

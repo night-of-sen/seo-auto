@@ -12,6 +12,7 @@ import { startScrapeWorker } from './workers/scrapeWorker.js';
 import { startGenerateWorker } from './workers/generateWorker.js';
 import { startPublishWorker } from './workers/publishWorker.js';
 import { createApiRouter } from './routes/api.js';
+import { startCronJobs } from './scheduler/cron.js';
 
 function basicAuthMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
@@ -56,6 +57,8 @@ async function main() {
     store,
   });
 
+  const cronJobs = startCronJobs({ store, scrapeQueue });
+
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
@@ -99,6 +102,7 @@ async function main() {
 
   async function shutdown(signal) {
     logger.info('Shutting down gracefully', { signal });
+    cronJobs.stop();
     server.close();
     await Promise.allSettled([
       scrapeWorker.close(),

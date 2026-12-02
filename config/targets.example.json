@@ -6,7 +6,19 @@
       "type": "wordpress",
       "language": "en",
       "style_profile": "b2b-industrial",
+      "image_fallback_query": "industrial steel warehouse construction",
       "brand_voice": "Authoritative B2B industrial engineering tone, emphasizing structural durability, ISO/CE compliance, turnkey delivery, and ROI for warehouse and factory buyers.",
+      "auto_discovery": {
+        "enabled": true,
+        "seed_keywords": ["prefab steel warehouse", "steel workshop building", "metal factory structure"],
+        "max_per_run": 5,
+        "max_difficulty": 35,
+        "min_search_volume": 50
+      },
+      "indexing": {
+        "enabled": true,
+        "indexnow_key": "${WP_DEFENG_INDEXNOW_KEY}"
+      },
       "cta": {
         "heading": "Request a Custom Steel Structure Engineering Quote",
         "description": "Share your span, height, wind/snow load requirements, and project country. Our structural engineers respond within 24 hours.",
@@ -31,7 +43,19 @@
       "type": "webhook",
       "language": "en",
       "style_profile": "saas-dense",
+      "image_fallback_query": "data analytics dashboard technology",
       "brand_voice": "Crisp, data-driven developer and SaaS analytical tone with scannable comparison tables, concise takeaways, and verifiable technical accuracy.",
+      "auto_discovery": {
+        "enabled": true,
+        "seed_keywords": ["ai search optimization", "brand visibility chatgpt", "perplexity seo tracking"],
+        "max_per_run": 8,
+        "max_difficulty": 40,
+        "min_search_volume": 50
+      },
+      "indexing": {
+        "enabled": true,
+        "indexnow_key": "${SAAS_GLOBALFACTHUB_INDEXNOW_KEY}"
+      },
       "cta": {
         "heading": "Monitor Your Brand Visibility Across AI Search",
         "description": "Track real-time citations across ChatGPT, Perplexity, and Google AI Overviews with GlobalFactHub.",

@@ -4,6 +4,7 @@ import { logger } from '../logger.js';
 import { QUEUE_NAMES } from '../queues/index.js';
 import { generateSeoArticle } from '../ai/client.js';
 import { renderArticleHtml } from '../templates/renderer.js';
+import { sendFailureAlert } from '../notify/notifier.js';
 
 export function startGenerateWorker({ connection, store, publishQueue }) {
   const worker = new Worker(
@@ -80,12 +81,23 @@ export function startGenerateWorker({ connection, store, publishQueue }) {
     }
   );
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', async (job, err) => {
     const articleId = job?.data?.articleId;
+    const row = articleId ? store.getArticleById(articleId) : null;
     if (articleId) {
       store.updateState(articleId, 'failed_generate', { error_message: err.message });
     }
     logger.error('Generate job failed', { jobId: job?.id, articleId, err: err.message });
+
+    if (job && job.attemptsMade >= (job.opts?.attempts || 1)) {
+      await sendFailureAlert({
+        stage: 'generate',
+        siteId: row?.site_id,
+        keyword: row?.keyword,
+        articleId,
+        errorMessage: err.message,
+      }).catch(() => {});
+    }
   });
 
   return worker;

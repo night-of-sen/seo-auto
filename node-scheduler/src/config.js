@@ -50,6 +50,26 @@ export const config = {
     temperature: Number(process.env.LLM_TEMPERATURE || 0.4),
     maxTokens: Number(process.env.LLM_MAX_TOKENS || 4096),
   },
+
+  media: {
+    provider: process.env.IMAGE_PROVIDER || 'pexels', // pexels | unsplash | none
+    pexelsApiKey: process.env.PEXELS_API_KEY || '',
+    unsplashAccessKey: process.env.UNSPLASH_ACCESS_KEY || '',
+  },
+
+  notify: {
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
+    feishuWebhookUrl: process.env.FEISHU_WEBHOOK_URL || '',
+  },
+
+  cron: {
+    timezone: process.env.CRON_TIMEZONE || 'UTC',
+    autoFeedEnabled: (process.env.AUTO_FEED_ENABLED ?? 'false').toLowerCase() === 'true',
+    autoFeedSchedule: process.env.AUTO_FEED_CRON || '0 3 * * *',
+    dailyReportEnabled: (process.env.DAILY_REPORT_ENABLED ?? 'true').toLowerCase() === 'true',
+    dailyReportSchedule: process.env.DAILY_REPORT_CRON || '0 8 * * *',
+  },
 };
 
 let cachedTargets = null;
