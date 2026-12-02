@@ -71,38 +71,16 @@ function buildMockProfile(snapshot) {
 function assembleTargetsConfig({ siteId, snapshot, profile }) {
   const base = snapshot.domain.replace(/\/$/, '');
   const envPrefix = siteId.toUpperCase().replace(/[^A-Z0-9]/g, '_');
-  const type = snapshot.is_wordpress ? 'wordpress' : 'webhook';
-
-  const publish =
-    type === 'wordpress'
-      ? {
-          default_status: 'publish',
-          daily_limit: 8,
-          drip_interval_minutes: 90,
-          wp_api_base: `${base}/wp-json/wp/v2`,
-          wp_username: `\${WP_${envPrefix}_USER}`,
-          wp_app_password: `\${WP_${envPrefix}_APP_PASSWORD}`,
-          seo_plugin: 'rankmath',
-          default_category_ids: [1],
-          author_id: 1,
-        }
-      : {
-          default_status: 'publish',
-          daily_limit: 10,
-          drip_interval_minutes: 60,
-          webhook_url: `${base}/api/v1/seo/ingest`,
-          bearer_token: `\${SAAS_${envPrefix}_TOKEN}`,
-          hmac_secret: `\${SAAS_${envPrefix}_HMAC_SECRET}`,
-        };
+  const isWp = Boolean(snapshot.is_wordpress);
 
   return {
     site_id: siteId,
     config_block: {
       name: profile.name,
       domain: base,
-      type,
+      type: 'webhook',
       language: snapshot.language || 'en',
-      style_profile: profile.style_profile,
+      style_profile: isWp ? 'wp-theme' : profile.style_profile,
       image_fallback_query: profile.image_fallback_query,
       brand_voice: profile.brand_voice,
       auto_discovery: {
@@ -117,7 +95,15 @@ function assembleTargetsConfig({ siteId, snapshot, profile }) {
         indexnow_key: `\${${envPrefix}_INDEXNOW_KEY}`,
       },
       cta: profile.cta,
-      publish,
+      publish: {
+        default_status: 'publish',
+        daily_limit: isWp ? 8 : 10,
+        drip_interval_minutes: isWp ? 90 : 60,
+        webhook_url: isWp
+          ? `${base}/wp-json/seo-auto/v1/ingest`
+          : `${base}/api/v1/seo/ingest`,
+        bearer_token: `\${${isWp ? 'WP' : 'SAAS'}_${envPrefix}_TOKEN}`,
+      },
     },
   };
 }

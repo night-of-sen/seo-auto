@@ -248,10 +248,10 @@
 
           <div class="row-3">
             <div>
-              <label>对接类型</label>
+              <label>对接方式</label>
               <select id="siteType" onchange="togglePublisherFields()">
-                <option value="webhook">自建站 Webhook</option>
-                <option value="wordpress">WordPress</option>
+                <option value="webhook">通用 Webhook / WP 插件 (推荐)</option>
+                <option value="wordpress">WordPress 应用密码 (旧版)</option>
               </select>
             </div>
             <div>
@@ -271,12 +271,12 @@
           <div id="webhookFields">
             <div class="row">
               <div>
-                <label>自建站接收接口 (Webhook URL)</label>
-                <input id="webhookUrl" placeholder="https://globalfacthub.com/api/v1/seo/ingest" />
+                <label>接收接口 (自建站 / WP 插件 Webhook URL)</label>
+                <input id="webhookUrl" placeholder="https://example.com/wp-json/seo-auto/v1/ingest" />
               </div>
               <div>
-                <label>Bearer Token（或 ${ENV_VAR}）</label>
-                <input id="webhookToken" placeholder="${SAAS_GLOBALFACTHUB_TOKEN}" />
+                <label>Bearer Token</label>
+                <input id="webhookToken" placeholder="粘贴插件或自建站的 Bearer Token" />
               </div>
             </div>
           </div>

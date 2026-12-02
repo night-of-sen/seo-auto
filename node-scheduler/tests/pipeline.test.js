@@ -134,8 +134,12 @@ test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboa
     },
   });
   assert.equal(result.site_id, 'defengstructures');
-  assert.equal(result.config_block.type, 'wordpress');
-  assert.equal(result.config_block.style_profile, 'b2b-industrial');
+  assert.equal(result.config_block.type, 'webhook');
+  assert.equal(result.config_block.style_profile, 'wp-theme');
+  assert.equal(
+    result.config_block.publish.webhook_url,
+    'https://defengstructures.com/wp-json/seo-auto/v1/ingest'
+  );
   assert.ok(result.config_block.auto_discovery.seed_keywords.length >= 3);
 
   const store = createDatabase(':memory:');
