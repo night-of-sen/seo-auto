@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.1.1
+ * Version: 1.1.2
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -158,7 +158,7 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
     update_post_meta($postId, 'rank_math_description', $metaDesc);
     update_post_meta($postId, 'rank_math_focus_keyword', $focusKw);
 
-    // Sideload featured image into WP Media Library (best-effort, non-blocking)
+    // Sideload featured image into WP Media Library (supports extensionless Unsplash/CDN URLs)
     $featuredMediaId = null;
     $img = $data['featured_image'] ?? null;
     if (is_array($img) && !empty($img['url']) && filter_var($img['url'], FILTER_VALIDATE_URL)) {
@@ -166,12 +166,23 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/image.php';
 
-        $mediaId = media_sideload_image($img['url'], $postId, $img['alt'] ?? $title, 'id');
-        if (!is_wp_error($mediaId) && is_numeric($mediaId)) {
-            $featuredMediaId = (int) $mediaId;
-            set_post_thumbnail($postId, $featuredMediaId);
-            if (!empty($img['alt'])) {
-                update_post_meta($featuredMediaId, '_wp_attachment_image_alt', sanitize_text_field($img['alt']));
+        $tmpFile = download_url($img['url'], 25);
+        if (!is_wp_error($tmpFile)) {
+            $mime = function_exists('wp_get_image_mime') ? wp_get_image_mime($tmpFile) : 'image/jpeg';
+            $ext  = ($mime === 'image/png') ? 'png' : (($mime === 'image/webp') ? 'webp' : 'jpg');
+            $fileArray = [
+                'name'     => sanitize_file_name($slug . '.' . $ext),
+                'tmp_name' => $tmpFile,
+            ];
+            $mediaId = media_handle_sideload($fileArray, $postId, $img['alt'] ?? $title);
+            if (is_wp_error($mediaId)) {
+                @unlink($tmpFile);
+            } elseif (is_numeric($mediaId)) {
+                $featuredMediaId = (int) $mediaId;
+                set_post_thumbnail($postId, $featuredMediaId);
+                if (!empty($img['alt'])) {
+                    update_post_meta($featuredMediaId, '_wp_attachment_image_alt', sanitize_text_field($img['alt']));
+                }
             }
         }
     }
