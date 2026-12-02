@@ -200,6 +200,7 @@
       <span id="modeBadge" class="badge badge-mock">LOADING</span>
     </div>
     <div class="topbar-actions">
+      <a href="/downloads/seo-auto-connector.zip" class="btn btn-primary btn-sm">📥 下载 WP 插件</a>
       <button class="btn btn-ghost btn-sm" onclick="triggerDailyReport()">📊 发送每日战报</button>
       <a href="/admin/queues" target="_blank" class="btn btn-ghost btn-sm">🔧 Bull Board 队列监控</a>
       <button class="btn btn-ghost btn-sm" onclick="refreshAll()">↻ 刷新</button>
@@ -304,6 +305,9 @@
               <input id="dripInterval" type="number" value="90" min="5" max="1440" />
             </div>
           </div>
+
+          <label>IndexNow Key（可选，留空或填 WP 插件生成的 32 位 Key）</label>
+          <input id="indexNowKey" placeholder="直接粘贴 WP 插件或自建站的 IndexNow Key" />
 
           <label>品牌调性 (Brand Voice)</label>
           <textarea id="brandVoice" placeholder="AI 分析后会自动填充，你也可以按需要微调..."></textarea>
@@ -470,6 +474,7 @@
         document.getElementById('wpApiBase').value = cfg.publish?.wp_api_base || `${cfg.domain}/wp-json/wp/v2`;
         document.getElementById('wpUser').value = cfg.publish?.wp_username || '';
         document.getElementById('wpPass').value = cfg.publish?.wp_app_password || '';
+        document.getElementById('indexNowKey').value = cfg.indexing?.indexnow_key || '';
         togglePublisherFields();
 
         showToast(`✅ 分析完成！发现 ${res.discovered_existing_urls} 个页面，已导入 ${res.imported_internal_links} 条内链。确认后点击「保存站点」。`);
@@ -490,6 +495,7 @@
       const seeds = document.getElementById('seedKeywords').value.split('\n').map(s => s.trim()).filter(Boolean);
       const dailyLimit = Number(document.getElementById('dailyLimit').value) || 8;
       const dripInterval = Number(document.getElementById('dripInterval').value) || 90;
+      const indexNowKey = document.getElementById('indexNowKey').value.trim();
 
       const configBlock = {
         ...(lastAnalyzedBlock || {}),
@@ -506,7 +512,10 @@
           max_difficulty: 35,
           min_search_volume: 50,
         },
-        indexing: lastAnalyzedBlock?.indexing || { enabled: true },
+        indexing: {
+          enabled: true,
+          indexnow_key: indexNowKey || lastAnalyzedBlock?.indexing?.indexnow_key || '',
+        },
         cta: lastAnalyzedBlock?.cta || {
           heading: `Explore ${siteId}`,
           description: `Learn more at ${domain}`,
