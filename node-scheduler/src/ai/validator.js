@@ -6,24 +6,24 @@ export const FaqItemSchema = z.object({
 });
 
 export const GeneratedArticleSchema = z.object({
-  title: z.string().min(10).max(160),
+  title: z.string().min(10).max(200),
   slug: z
     .string()
     .min(3)
-    .max(120)
+    .max(150)
     .transform((s) =>
       s
         .toLowerCase()
         .replace(/[^a-z0-9-]+/g, '-')
         .replace(/^-+|-+$/g, '')
     ),
-  meta_title: z.string().min(10).max(80),
-  meta_description: z.string().min(40).max(175),
-  focus_keyword: z.string().min(2).max(120),
-  summary_bullets: z.array(z.string().min(8)).min(2).max(6),
+  meta_title: z.string().min(10).transform((s) => s.trim().slice(0, 75)),
+  meta_description: z.string().min(40).transform((s) => s.trim().slice(0, 165)),
+  focus_keyword: z.string().min(2).max(150),
+  summary_bullets: z.array(z.string().min(5)).min(2).max(8),
   content_html: z.string().min(200),
-  faq: z.array(FaqItemSchema).min(2).max(8),
-  tags: z.array(z.string().min(2)).max(10).default([]),
+  faq: z.array(FaqItemSchema).min(2).max(10),
+  tags: z.array(z.string().min(2)).max(12).default([]),
 });
 
 /**

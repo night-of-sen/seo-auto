@@ -3,15 +3,15 @@ import { z } from 'zod';
 import { config } from '../config.js';
 
 const AnalyzedProfileSchema = z.object({
-  name: z.string().min(2).max(80),
+  name: z.string().min(2).max(120),
   style_profile: z.enum(['b2b-industrial', 'saas-dense']),
-  image_fallback_query: z.string().min(3).max(80),
-  brand_voice: z.string().min(20).max(400),
-  seed_keywords: z.array(z.string().min(3)).min(3).max(8),
+  image_fallback_query: z.string().min(3).max(150),
+  brand_voice: z.string().min(20).max(1200),
+  seed_keywords: z.array(z.string().min(2)).min(3).max(10),
   cta: z.object({
-    heading: z.string().min(5).max(120),
-    description: z.string().min(10).max(240),
-    button_text: z.string().min(2).max(40),
+    heading: z.string().min(5).max(200),
+    description: z.string().min(10).max(500),
+    button_text: z.string().min(2).max(60),
     button_url: z.string().url(),
   }),
 });
