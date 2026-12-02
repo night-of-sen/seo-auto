@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.1.2
+ * Version: 1.2.0
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -17,6 +17,7 @@ define('SEO_AUTO_OPT_INDEXNOW', 'seo_auto_connector_indexnow_key');
 define('SEO_AUTO_OPT_CATEGORY', 'seo_auto_connector_default_category');
 define('SEO_AUTO_OPT_POST_TYPE', 'seo_auto_connector_post_type');
 define('SEO_AUTO_OPT_TEMPLATE', 'seo_auto_connector_post_template');
+define('SEO_AUTO_OPT_ELEMENTOR', 'seo_auto_connector_elementor_mode');
 
 /**
  * Generate secure token & IndexNow key automatically on plugin activation.
@@ -225,26 +226,29 @@ function seo_auto_connector_render_settings() {
             if (isset($_POST['seo_auto_post_template'])) {
                 update_option(SEO_AUTO_OPT_TEMPLATE, sanitize_text_field($_POST['seo_auto_post_template']), false);
             }
-            echo '<div class="notice notice-success"><p>发布设置（文章类型 / 分类 / 模板）已保存。</p></div>';
+            update_option(SEO_AUTO_OPT_ELEMENTOR, isset($_POST['seo_auto_elementor_mode']) ? '1' : '0', false);
+            echo '<div class="notice notice-success"><p>发布设置（文章类型 / 分类 / 模板 / Elementor）已保存。</p></div>';
         } elseif ($_POST['seo_auto_action'] === 'regen_token') {
             update_option(SEO_AUTO_OPT_TOKEN, bin2hex(random_bytes(24)), false);
             echo '<div class="notice notice-warning"><p>已重新生成 Bearer Token，请同步更新 SEO Matrix 中控台中的 Token。</p></div>';
         }
     }
 
-    $webhookUrl  = rest_url('seo-auto/v1/ingest');
-    $token       = get_option(SEO_AUTO_OPT_TOKEN, '');
-    $indexNowKey = get_option(SEO_AUTO_OPT_INDEXNOW, '');
-    $indexNowUrl = home_url('/' . $indexNowKey . '.txt');
-    $currentCat  = (int) get_option(SEO_AUTO_OPT_CATEGORY, 1);
-    $currentType = (string) get_option(SEO_AUTO_OPT_POST_TYPE, 'post');
-    $currentTpl  = (string) get_option(SEO_AUTO_OPT_TEMPLATE, 'default');
-    $categories  = get_categories(['hide_empty' => false]);
-    $postTypes   = get_post_types(['public' => true], 'objects');
-    $templates   = wp_get_theme()->get_page_templates(null, $currentType);
+    $webhookUrl       = rest_url('seo-auto/v1/ingest');
+    $token            = get_option(SEO_AUTO_OPT_TOKEN, '');
+    $indexNowKey      = get_option(SEO_AUTO_OPT_INDEXNOW, '');
+    $indexNowUrl      = home_url('/' . $indexNowKey . '.txt');
+    $currentCat       = (int) get_option(SEO_AUTO_OPT_CATEGORY, 1);
+    $currentType      = (string) get_option(SEO_AUTO_OPT_POST_TYPE, 'post');
+    $currentTpl       = (string) get_option(SEO_AUTO_OPT_TEMPLATE, 'default');
+    $elementorMode    = get_option(SEO_AUTO_OPT_ELEMENTOR, '1') === '1';
+    $hasElementor     = defined('ELEMENTOR_VERSION');
+    $categories       = get_categories(['hide_empty' => false]);
+    $postTypes        = get_post_types(['public' => true], 'objects');
+    $templates        = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.1.1)</h1>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.2.0)</h1>
       <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">
@@ -321,6 +325,16 @@ function seo_auto_connector_render_settings() {
                 <?php endforeach; ?>
               </select>
               <p class="description">路径前缀（如 <code>/blog/%postname%/</code>）请在 WP 后台 <strong>设置 → 固定链接</strong> 中统一设置。</p>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Elementor 自动居中排版</th>
+            <td>
+              <label>
+                <input type="checkbox" name="seo_auto_elementor_mode" value="1" <?php checked($elementorMode); ?> />
+                自动封装为 Elementor Boxed 居中模块（<?php echo $hasElementor ? '✅ 已检测到 Elementor ' . esc_html(ELEMENTOR_VERSION) : '未检测到 Elementor，将自动跳过'; ?>）
+              </label>
+              <p class="description">开启后发文瞬间自动生成 Elementor 居中布局并编译 CSS，无需再手动点击“使用 Elementor 编辑”后保存！</p>
             </td>
           </tr>
         </table>
