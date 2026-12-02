@@ -104,8 +104,45 @@ function renderB2bIndustrial({ article, site }) {
 </div>`.trim();
 }
 
+function renderWpTheme({ article, site }) {
+  const bullets = (article.summary_bullets || [])
+    .map((b) => `<li>${escapeHtml(b)}</li>`)
+    .join('');
+
+  const faqHtml = (article.faq || [])
+    .map(
+      (item) => `
+<h3>${escapeHtml(item.question)}</h3>
+<p>${escapeHtml(item.answer)}</p>`
+    )
+    .join('\n');
+
+  const cta = site.cta
+    ? `
+<blockquote>
+  <h3>${escapeHtml(site.cta.heading)}</h3>
+  <p>${escapeHtml(site.cta.description)}</p>
+  <p><a class="elementor-button button wp-element-button" href="${escapeHtml(site.cta.button_url)}">${escapeHtml(site.cta.button_text)}</a></p>
+</blockquote>`
+    : '';
+
+  return `
+<blockquote>
+  <p><strong>Key Takeaways</strong></p>
+  <ul>${bullets}</ul>
+</blockquote>
+${article.content_html}
+${cta}
+<h2>Frequently Asked Questions</h2>
+${faqHtml}
+${buildFaqJsonLd(article.faq)}`.trim();
+}
+
 export function renderArticleHtml({ article, site }) {
   const profile = site.style_profile || 'saas-dense';
+  if (profile === 'wp-theme') {
+    return renderWpTheme({ article, site });
+  }
   if (profile === 'b2b-industrial') {
     return renderB2bIndustrial({ article, site });
   }
@@ -116,12 +153,19 @@ export function renderArticleHtml({ article, site }) {
  * Inject a responsive editorial <figure> inside rendered HTML (before the 2nd <h2>,
  * or at the start of the article body if fewer than two <h2> tags exist).
  */
-export function injectInlineImage(renderedHtml, image) {
+export function injectInlineImage(renderedHtml, image, styleProfile = '') {
   if (!renderedHtml || !image?.url || /<img\s/i.test(renderedHtml)) {
     return renderedHtml;
   }
 
-  const figure = `
+  const figure =
+    styleProfile === 'wp-theme'
+      ? `
+<figure>
+  <img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt || '')}" loading="lazy" />
+  ${image.credit ? `<figcaption>${escapeHtml(image.credit)}</figcaption>` : ''}
+</figure>`.trim()
+      : `
 <figure style="margin:24px 0;text-align:center;">
   <img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt || '')}" loading="lazy" style="width:100%;max-height:460px;object-fit:cover;border-radius:10px;display:block;" />
   ${image.credit ? `<figcaption style="margin-top:8px;font-size:0.8rem;color:#64748b;">${escapeHtml(image.credit)}</figcaption>` : ''}

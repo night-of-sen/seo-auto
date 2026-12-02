@@ -36,7 +36,7 @@ export function startPublishWorker({ connection, store }) {
       });
 
       // Embed responsive inline illustration into article body HTML
-      const renderedHtml = injectInlineImage(row.rendered_html, featuredImage);
+      const renderedHtml = injectInlineImage(row.rendered_html, featuredImage, site.style_profile);
 
       // Step 2: Publish to WordPress or SaaS Webhook
       const result = await publishArticle({
