@@ -104,6 +104,13 @@ function renderB2bIndustrial({ article, site }) {
 </div>`.trim();
 }
 
+function wrapTablesOverflowSafe(html) {
+  return String(html || '').replace(
+    /<table\b[\s\S]*?<\/table>/gi,
+    (tbl) => `<div style="overflow-x:auto;max-width:100%;margin:20px 0;">${tbl}</div>`
+  );
+}
+
 function renderWpTheme({ article, site }) {
   const bullets = (article.summary_bullets || [])
     .map((b) => `<li>${escapeHtml(b)}</li>`)
@@ -119,7 +126,7 @@ function renderWpTheme({ article, site }) {
 
   const cta = site.cta
     ? `
-<blockquote>
+<blockquote style="margin:28px 0;">
   <h3>${escapeHtml(site.cta.heading)}</h3>
   <p>${escapeHtml(site.cta.description)}</p>
   <p><a class="elementor-button button wp-element-button" href="${escapeHtml(site.cta.button_url)}">${escapeHtml(site.cta.button_text)}</a></p>
@@ -127,15 +134,17 @@ function renderWpTheme({ article, site }) {
     : '';
 
   return `
-<blockquote>
-  <p><strong>Key Takeaways</strong></p>
-  <ul>${bullets}</ul>
-</blockquote>
-${article.content_html}
-${cta}
-<h2>Frequently Asked Questions</h2>
-${faqHtml}
-${buildFaqJsonLd(article.faq)}`.trim();
+<div class="seo-wp-article" style="max-width:960px;width:100%;margin:0 auto;padding:0 16px;box-sizing:border-box;overflow-wrap:break-word;">
+  <blockquote>
+    <p><strong>Key Takeaways</strong></p>
+    <ul>${bullets}</ul>
+  </blockquote>
+  ${wrapTablesOverflowSafe(article.content_html)}
+  ${cta}
+  <h2>Frequently Asked Questions</h2>
+  ${faqHtml}
+  ${buildFaqJsonLd(article.faq)}
+</div>`.trim();
 }
 
 export function renderArticleHtml({ article, site }) {
@@ -161,9 +170,9 @@ export function injectInlineImage(renderedHtml, image, styleProfile = '') {
   const figure =
     styleProfile === 'wp-theme'
       ? `
-<figure>
-  <img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt || '')}" loading="lazy" />
-  ${image.credit ? `<figcaption>${escapeHtml(image.credit)}</figcaption>` : ''}
+<figure style="margin:24px 0;max-width:100%;">
+  <img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt || '')}" loading="lazy" style="max-width:100%;height:auto;display:block;border-radius:6px;" />
+  ${image.credit ? `<figcaption style="margin-top:6px;font-size:0.85em;opacity:0.75;">${escapeHtml(image.credit)}</figcaption>` : ''}
 </figure>`.trim()
       : `
 <figure style="margin:24px 0;text-align:center;">

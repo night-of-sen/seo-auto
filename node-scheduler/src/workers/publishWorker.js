@@ -6,7 +6,7 @@ import { publishArticle } from '../publishers/index.js';
 import { fetchFeaturedImage } from '../media/images.js';
 import { submitToIndexNow } from '../indexing/indexnow.js';
 import { sendFailureAlert } from '../notify/notifier.js';
-import { injectInlineImage } from '../templates/renderer.js';
+import { renderArticleHtml, injectInlineImage } from '../templates/renderer.js';
 
 export function startPublishWorker({ connection, store }) {
   const worker = new Worker(
@@ -35,8 +35,9 @@ export function startPublishWorker({ connection, store }) {
         site,
       });
 
-      // Embed responsive inline illustration into article body HTML
-      const renderedHtml = injectInlineImage(row.rendered_html, featuredImage, site.style_profile);
+      // Always re-render with the latest site style_profile before publishing
+      const freshHtml = renderArticleHtml({ article, site });
+      const renderedHtml = injectInlineImage(freshHtml, featuredImage, site.style_profile);
 
       // Step 2: Publish to WordPress or SaaS Webhook
       const result = await publishArticle({
