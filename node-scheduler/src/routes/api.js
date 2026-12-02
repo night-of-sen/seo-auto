@@ -8,29 +8,74 @@ import { buildSiteProfileFromSnapshot } from '../ai/siteAnalyzer.js';
 export function createApiRouter({ store, scrapeQueue }) {
   const router = express.Router();
 
-  // Bearer token auth for /api/* endpoints
+  // Accept either Bearer token (CLI/API) or Basic Auth (Web Dashboard UI)
   router.use((req, res, next) => {
     const auth = req.headers.authorization || '';
-    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (!token || token !== config.apiBearerToken) {
-      return res.status(401).json({ error: 'Unauthorized: invalid Bearer token' });
+    if (auth.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      if (token && token === config.apiBearerToken) return next();
+    } else if (auth.startsWith('Basic ')) {
+      const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf-8');
+      const [user, ...passParts] = decoded.split(':');
+      if (user === config.adminUser && passParts.join(':') === config.adminPassword) {
+        return next();
+      }
     }
-    next();
+    return res.status(401).json({ error: 'Unauthorized: invalid credentials' });
   });
 
   router.get('/sites', (req, res) => {
-    const targets = loadTargets(true);
+    const targets = loadTargets();
+    const dynamicMap = store.listDynamicSites();
     const sanitized = Object.entries(targets.sites || {}).map(([id, s]) => ({
       id,
       name: s.name,
       domain: s.domain,
       type: s.type,
+      language: s.language || 'en',
       style_profile: s.style_profile,
+      brand_voice: s.brand_voice || '',
+      seed_keywords: s.auto_discovery?.seed_keywords || [],
       default_status: s.publish?.default_status || 'publish',
       daily_limit: s.publish?.daily_limit || 10,
       drip_interval_minutes: s.publish?.drip_interval_minutes || 60,
+      webhook_url: s.publish?.webhook_url || '',
+      wp_api_base: s.publish?.wp_api_base || '',
+      source: dynamicMap[id] ? 'dashboard' : 'targets.json',
     }));
     res.json({ mock_mode: config.mockMode, sites: sanitized });
+  });
+
+  /**
+   * Save or update a site configuration dynamically (persisted in SQLite, active immediately)
+   */
+  router.post('/sites', (req, res) => {
+    try {
+      const { site_id, config_block } = req.body || {};
+      const cleanId = String(site_id || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '');
+      if (!cleanId || !config_block || typeof config_block !== 'object') {
+        return res.status(400).json({ error: 'site_id and config_block object are required' });
+      }
+      if (!config_block.domain || !config_block.type) {
+        return res.status(400).json({ error: 'config_block.domain and config_block.type are required' });
+      }
+
+      const saved = store.upsertDynamicSite(cleanId, config_block);
+      res.status(201).json({ saved: true, site_id: cleanId, site: saved });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/sites/:siteId', (req, res) => {
+    const deleted = store.deleteDynamicSite(req.params.siteId);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Dynamic site not found (sites in targets.json must be edited in file)' });
+    }
+    res.json({ deleted: true, site_id: req.params.siteId });
   });
 
   /**

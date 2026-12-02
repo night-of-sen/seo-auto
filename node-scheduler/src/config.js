@@ -72,24 +72,36 @@ export const config = {
   },
 };
 
-let cachedTargets = null;
+let dynamicSiteStore = null;
 
-export function loadTargets(forceReload = false) {
-  if (cachedTargets && !forceReload) return cachedTargets;
+export function setSiteStore(store) {
+  dynamicSiteStore = store;
+}
 
+export function loadTargets() {
+  let fileTargets = { sites: {} };
   let filePath = config.targetsConfigPath;
   if (!fs.existsSync(filePath)) {
     const fallback = path.resolve(path.dirname(filePath), 'targets.example.json');
     if (fs.existsSync(fallback)) {
       filePath = fallback;
     } else {
-      throw new Error(`Targets config file not found at ${filePath}`);
+      filePath = null;
     }
   }
 
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-  cachedTargets = interpolateEnv(raw);
-  return cachedTargets;
+  if (filePath) {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    fileTargets = interpolateEnv(raw);
+  }
+
+  const dynamicSites = dynamicSiteStore ? interpolateEnv(dynamicSiteStore.listDynamicSites()) : {};
+  return {
+    sites: {
+      ...(fileTargets.sites || {}),
+      ...dynamicSites,
+    },
+  };
 }
 
 export function getSiteConfig(siteId) {

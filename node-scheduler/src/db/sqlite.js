@@ -76,6 +76,13 @@ export function createDatabase(dbPath) {
       UNIQUE(site_id, url)
     );
     CREATE INDEX IF NOT EXISTS idx_existing_links_site ON existing_links(site_id);
+
+    CREATE TABLE IF NOT EXISTS sites (
+      site_id TEXT PRIMARY KEY,
+      config_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   const insertStmt = db.prepare(`
@@ -276,6 +283,35 @@ export function createDatabase(dbPath) {
         )
         .get();
       return { totals, last24hBySite };
+    },
+
+    listDynamicSites() {
+      const rows = db.prepare(`SELECT site_id, config_json, updated_at FROM sites ORDER BY site_id ASC`).all();
+      const map = {};
+      for (const r of rows) {
+        try {
+          map[r.site_id] = JSON.parse(r.config_json);
+        } catch {
+          // ignore malformed row
+        }
+      }
+      return map;
+    },
+
+    upsertDynamicSite(siteId, configObj) {
+      db.prepare(`
+        INSERT INTO sites (site_id, config_json, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(site_id) DO UPDATE SET
+          config_json = excluded.config_json,
+          updated_at = datetime('now')
+      `).run(siteId, JSON.stringify(configObj));
+      return { site_id: siteId, ...configObj };
+    },
+
+    deleteDynamicSite(siteId) {
+      const info = db.prepare(`DELETE FROM sites WHERE site_id = ?`).run(siteId);
+      return info.changes > 0;
     },
 
     close() {

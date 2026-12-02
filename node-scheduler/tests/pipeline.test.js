@@ -140,6 +140,15 @@ test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboa
     assert.equal(imported, 2);
     const links = store.getRecentPublishedLinks('defengstructures', 5);
     assert.equal(links.length, 2);
+
+    store.upsertDynamicSite('synthplay', {
+      name: 'SynthPlay Games',
+      domain: 'https://synthplay.games',
+      type: 'webhook',
+    });
+    const dynamicSites = store.listDynamicSites();
+    assert.equal(dynamicSites.synthplay.domain, 'https://synthplay.games');
+    assert.equal(store.deleteDynamicSite('synthplay'), true);
   } finally {
     store.close();
   }
