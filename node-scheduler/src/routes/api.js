@@ -232,7 +232,8 @@ export function createApiRouter({ store, scrapeQueue }) {
       });
       res.status(202).json(result);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      const detail = err.response?.data?.detail || err.message;
+      res.status(400).json({ error: detail });
     }
   });
 
@@ -288,7 +289,8 @@ export function createApiRouter({ store, scrapeQueue }) {
         },
       });
     } catch (err) {
-      res.status(400).json({ error: `Site analysis failed: ${err.message}` });
+      const detail = err.response?.data?.detail || err.message;
+      res.status(400).json({ error: `Site analysis failed: ${detail}` });
     }
   });
 

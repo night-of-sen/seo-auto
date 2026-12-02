@@ -239,7 +239,7 @@ async def fetch_live_discover(
     max_difficulty: int,
     min_search_volume: int,
 ) -> DiscoverResponse:
-    """Query DataForSEO Labs keyword_suggestions/live for low-difficulty long-tail keywords."""
+    """Query DataForSEO Labs keyword_suggestions/live; auto-fallback to SERP related_searches + PAA."""
     if not settings.dataforseo_login or not settings.dataforseo_password:
         raise ValueError(
             "DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD must be set when MOCK_MODE=false"
@@ -251,59 +251,90 @@ async def fetch_live_discover(
             "location_code": location_code,
             "language_code": language_code,
             "include_serp_info": False,
-            "limit": min(100, limit * 3),
-            "filters": [
-                ["keyword_info.search_volume", ">=", min_search_volume],
-                "and",
-                ["keyword_properties.keyword_difficulty", "<=", max_difficulty],
-            ],
-            "order_by": ["keyword_info.search_volume,desc"],
+            "limit": min(100, max(30, limit * 4)),
         }
     ]
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
-            DATAFORSEO_DISCOVER_ENDPOINT,
-            json=payload,
-            auth=(settings.dataforseo_login, settings.dataforseo_password),
-        )
-        resp.raise_for_status()
-        data = resp.json()
-
-        tasks = data.get("tasks") or []
-        if not tasks or tasks[0].get("status_code") != 20000:
-            msg = tasks[0].get("status_message") if tasks else "Empty DataForSEO response"
-            raise RuntimeError(f"DataForSEO Labs error: {msg}")
-
-        task = tasks[0]
-        cost_usd = float(task.get("cost") or 0.0)
-        result_list = task.get("result") or []
-        items = result_list[0].get("items", []) if result_list else []
-
-        ideas: List[KeywordIdea] = []
-        for item in items:
-            kw = item.get("keyword")
-            if not kw:
-                continue
-            kw_info = item.get("keyword_info") or {}
-            kw_props = item.get("keyword_properties") or {}
-            intent_info = item.get("search_intent_info") or {}
-
-            ideas.append(
-                KeywordIdea(
-                    keyword=kw,
-                    search_volume=int(kw_info.get("search_volume") or 0),
-                    keyword_difficulty=int(kw_props.get("keyword_difficulty") or 0),
-                    cpc=float(kw_info.get("cpc") or 0.0),
-                    intent=str(intent_info.get("main_intent") or "informational"),
-                )
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                DATAFORSEO_DISCOVER_ENDPOINT,
+                json=payload,
+                auth=(settings.dataforseo_login, settings.dataforseo_password),
             )
-            if len(ideas) >= limit:
-                break
+            resp.raise_for_status()
+            data = resp.json()
 
-        return DiscoverResponse(
-            seed_keyword=seed_keyword,
-            mock_mode=False,
-            ideas=ideas,
-            cost_usd=cost_usd,
+            tasks = data.get("tasks") or []
+            if not tasks or tasks[0].get("status_code") != 20000:
+                msg = tasks[0].get("status_message") if tasks else "Empty DataForSEO response"
+                raise RuntimeError(f"DataForSEO Labs error: {msg}")
+
+            task = tasks[0]
+            cost_usd = float(task.get("cost") or 0.0)
+            result_list = task.get("result") or []
+            items = result_list[0].get("items", []) if result_list else []
+
+            ideas: List[KeywordIdea] = []
+            for item in items:
+                kw = item.get("keyword")
+                if not kw:
+                    continue
+                kw_info = item.get("keyword_info") or {}
+                kw_props = item.get("keyword_properties") or {}
+                intent_info = item.get("search_intent_info") or {}
+
+                vol = int(kw_info.get("search_volume") or 0)
+                kd_raw = kw_props.get("keyword_difficulty")
+                kd = int(kd_raw) if kd_raw is not None else 0
+
+                if vol < min_search_volume or kd > max_difficulty:
+                    continue
+
+                ideas.append(
+                    KeywordIdea(
+                        keyword=kw,
+                        search_volume=vol,
+                        keyword_difficulty=kd,
+                        cpc=float(kw_info.get("cpc") or 0.0),
+                        intent=str(intent_info.get("main_intent") or "informational"),
+                    )
+                )
+                if len(ideas) >= limit:
+                    break
+
+            if ideas:
+                return DiscoverResponse(
+                    seed_keyword=seed_keyword,
+                    mock_mode=False,
+                    ideas=ideas,
+                    cost_usd=cost_usd,
+                )
+    except Exception:
+        # Fallback below to standard SERP API (related_searches + PAA)
+        pass
+
+    # Fallback: extract long-tail keywords from live Google SERP (related_searches + PAA)
+    serp = await fetch_live_serp(
+        keyword=seed_keyword,
+        location_code=location_code,
+        language_code=language_code,
+        max_competitors=1,
+    )
+    fallback_candidates = list(dict.fromkeys(serp.related_searches + serp.people_also_ask))
+    fallback_ideas = [
+        KeywordIdea(
+            keyword=kw,
+            search_volume=0,
+            keyword_difficulty=0,
+            cpc=0.0,
+            intent="informational",
         )
+        for kw in fallback_candidates[:limit]
+    ]
+    return DiscoverResponse(
+        seed_keyword=seed_keyword,
+        mock_mode=False,
+        ideas=fallback_ideas,
+        cost_usd=serp.cost_usd,
+    )
