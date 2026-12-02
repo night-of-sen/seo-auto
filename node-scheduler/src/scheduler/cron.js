@@ -8,7 +8,14 @@ import { formatDailyReport, sendNotification } from '../notify/notifier.js';
  * Discover long-tail keywords via python-scraper /discover and enqueue deduplicated ideas
  * up to each site's configured daily_limit.
  */
-export async function runAutoDiscoveryForSite({ siteId, site, store, scrapeQueue, overrideLimit }) {
+export async function runAutoDiscoveryForSite({
+  siteId,
+  site,
+  store,
+  scrapeQueue,
+  overrideLimit,
+  immediatePublish = false,
+}) {
   const disc = site.auto_discovery || {};
   const seeds = Array.isArray(disc.seed_keywords) ? disc.seed_keywords : [];
   if (!seeds.length) {
@@ -56,7 +63,7 @@ export async function runAutoDiscoveryForSite({ siteId, site, store, scrapeQueue
 
       await scrapeQueue.add(
         'scrape-keyword',
-        { articleId: article.id, immediatePublish: false },
+        { articleId: article.id, immediatePublish: Boolean(immediatePublish) },
         { jobId: `scrape-${article.id}` }
       );
       queued += 1;

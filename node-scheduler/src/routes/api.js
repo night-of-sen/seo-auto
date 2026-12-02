@@ -5,7 +5,7 @@ import { config, getSiteConfig, loadTargets } from '../config.js';
 import { runAutoDiscoveryForSite, runDailyReport } from '../scheduler/cron.js';
 import { buildSiteProfileFromSnapshot } from '../ai/siteAnalyzer.js';
 
-export function createApiRouter({ store, scrapeQueue }) {
+export function createApiRouter({ store, scrapeQueue, publishQueue }) {
   const router = express.Router();
 
   // Accept either Bearer token (CLI/API) or Basic Auth (Web Dashboard UI)
@@ -208,17 +208,48 @@ export function createApiRouter({ store, scrapeQueue }) {
     });
   });
 
+  router.post('/articles/:id/publish-now', async (req, res) => {
+    try {
+      const articleId = Number(req.params.id);
+      const article = store.getArticleById(articleId);
+      if (!article) return res.status(404).json({ error: 'Article not found' });
+      if (!article.generated_json || !article.rendered_html) {
+        return res.status(400).json({ error: 'Article has not finished generating yet' });
+      }
+
+      const existingJob = await publishQueue.getJob(`publish-${articleId}`);
+      if (existingJob) {
+        await existingJob.remove().catch(() => {});
+      }
+
+      store.updateState(articleId, 'queued_publish', {
+        scheduled_publish_at: new Date().toISOString(),
+        error_message: null,
+      });
+
+      await publishQueue.add(
+        'publish-article',
+        { articleId },
+        { jobId: `publish-${articleId}-now-${Date.now()}`, delay: 0 }
+      );
+
+      res.status(202).json({ triggered: true, article_id: articleId });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   router.get('/stats', (req, res) => {
     res.json({ mock_mode: config.mockMode, ...store.getStats() });
   });
 
   /**
    * On-demand long-tail keyword discovery & auto-enqueue for a site:
-   * { "site_id": "defengstructures", "limit": 5 }
+   * { "site_id": "defengstructures", "limit": 5, "immediate_publish": false }
    */
   router.post('/discover', async (req, res) => {
     try {
-      const { site_id, limit } = req.body || {};
+      const { site_id, limit, immediate_publish = false } = req.body || {};
       if (!site_id) {
         return res.status(400).json({ error: 'site_id is required' });
       }
@@ -229,6 +260,7 @@ export function createApiRouter({ store, scrapeQueue }) {
         store,
         scrapeQueue,
         overrideLimit: limit ? Number(limit) : undefined,
+        immediatePublish: Boolean(immediate_publish),
       });
       res.status(202).json(result);
     } catch (err) {

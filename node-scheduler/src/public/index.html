@@ -593,7 +593,11 @@
       try {
         const res = await api('/api/discover', {
           method: 'POST',
-          body: JSON.stringify({ site_id: siteId, limit }),
+          body: JSON.stringify({
+            site_id: siteId,
+            limit,
+            immediate_publish: document.getElementById('taskSchedule').value === 'immediate',
+          }),
         });
         showToast(`✨ 挖掘 ${res.discovered} 个长尾词，成功入队 ${res.queued} 个（跳过重复 ${res.skipped} 个）`);
         await refreshAll();
@@ -602,6 +606,16 @@
       } finally {
         btn.disabled = false;
         btn.textContent = '✨ 自动挖长尾词并开始执行';
+      }
+    }
+
+    async function publishNow(id) {
+      try {
+        await api(`/api/articles/${id}/publish-now`, { method: 'POST' });
+        showToast(`⚡ 已触发文章 #${id} 立即发布，请稍候刷新状态`);
+        setTimeout(() => { loadStats(); loadArticles(); }, 2500);
+      } catch (err) {
+        showToast('触发发布失败: ' + err.message, true);
       }
     }
 
@@ -691,7 +705,12 @@
           <td>${renderStateBadge(a.state, a.error_message)}</td>
           <td><span style="color:var(--muted);font-size:0.78rem;">${a.indexed_status || '-'}</span></td>
           <td style="font-size:0.76rem;color:var(--muted);">${(a.published_at || a.scheduled_publish_at || a.created_at || '').replace('T', ' ').slice(0, 19)}</td>
-          <td><button class="btn btn-ghost btn-sm" onclick="previewArticle(${a.id})">预览</button></td>
+          <td>
+            <div class="inline">
+              <button class="btn btn-ghost btn-sm" onclick="previewArticle(${a.id})">预览</button>
+              ${(a.state === 'queued_publish' || a.state === 'failed_publish') ? `<button class="btn btn-primary btn-sm" onclick="publishNow(${a.id})">⚡ 立即发布</button>` : ''}
+            </div>
+          </td>
         </tr>
       `).join('');
     }
