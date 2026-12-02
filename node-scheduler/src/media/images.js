@@ -22,7 +22,22 @@ export async function fetchFeaturedImage({ keyword, site }) {
 
   if (provider === 'none') return null;
 
-  const queries = [keyword, site.image_fallback_query].filter(Boolean);
+  const stopWords = new Set([
+    'what', 'which', 'where', 'when', 'why', 'how', 'is', 'are', 'was', 'were',
+    'do', 'does', 'did', 'can', 'could', 'should', 'would', 'will', 'the', 'a',
+    'an', 'to', 'of', 'in', 'on', 'for', 'with', 'best', 'top', 'free', 'my', 'your',
+  ]);
+  const coreTerms = String(keyword || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+  const shortened = coreTerms.slice(0, 3).join(' ');
+  const singleTerm = coreTerms[0] || '';
+
+  const queries = Array.from(
+    new Set([keyword, shortened, site.image_fallback_query, singleTerm, 'technology'].filter(Boolean))
+  );
 
   for (const query of queries) {
     try {
