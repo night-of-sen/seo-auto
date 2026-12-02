@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+config/targets.json
+
+# Runtime data & logs
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS & IDE
+.DS_Store
+.vscode/
+.idea/

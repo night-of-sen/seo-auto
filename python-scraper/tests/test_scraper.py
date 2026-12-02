@@ -1,0 +1,52 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.extractor import extract_outline_from_html
+
+client = TestClient(app)
+
+
+def test_health():
+    res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "python-scraper"
+
+
+def test_mock_scrape():
+    res = client.post(
+        "/scrape",
+        json={"keyword": "prefab steel warehouse", "max_competitors": 3, "mock": True},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mock_mode"] is True
+    assert data["keyword"] == "prefab steel warehouse"
+    assert len(data["competitors"]) == 3
+    assert len(data["people_also_ask"]) >= 3
+    assert len(data["competitors"][0]["h2"]) >= 3
+
+
+def test_extract_outline_from_html():
+    sample_html = """
+    <html>
+      <body>
+        <nav><h2>Ignore Navigation</h2></nav>
+        <article>
+          <h1>Steel Warehouse Specifications</h1>
+          <p>Prefabricated steel warehouses offer superior span-to-weight ratios and rapid erection timelines for industrial projects.</p>
+          <h2>Structural Load Requirements</h2>
+          <p>Wind and snow loads must comply with local building codes and international ISO standards.</p>
+          <h3>Wind Load Zones</h3>
+          <h2>Cost Per Square Meter</h2>
+        </article>
+        <footer><h2>Ignore Footer</h2></footer>
+      </body>
+    </html>
+    """
+    outline = extract_outline_from_html(sample_html)
+    assert outline["h1"] == "Steel Warehouse Specifications"
+    assert outline["h2"] == ["Structural Load Requirements", "Cost Per Square Meter"]
+    assert outline["h3"] == ["Wind Load Zones"]
+    assert outline["word_count"] > 15

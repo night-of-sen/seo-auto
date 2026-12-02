@@ -1,0 +1,113 @@
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildFaqJsonLd(faq = []) {
+  if (!faq.length) return '';
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  };
+  return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`;
+}
+
+function renderSaasDense({ article, site }) {
+  const bullets = (article.summary_bullets || [])
+    .map((b) => `<li class="text-slate-700 leading-relaxed">${escapeHtml(b)}</li>`)
+    .join('');
+
+  const faqHtml = (article.faq || [])
+    .map(
+      (item) => `
+      <details class="group border-b border-slate-200 py-3">
+        <summary class="font-semibold text-slate-900 cursor-pointer">${escapeHtml(item.question)}</summary>
+        <p class="mt-2 text-sm text-slate-600 leading-relaxed">${escapeHtml(item.answer)}</p>
+      </details>`
+    )
+    .join('');
+
+  const cta = site.cta
+    ? `
+  <aside class="my-8 rounded-xl border border-indigo-200 bg-indigo-50/70 p-6">
+    <h3 class="text-lg font-bold text-slate-900">${escapeHtml(site.cta.heading)}</h3>
+    <p class="mt-2 text-sm text-slate-700">${escapeHtml(site.cta.description)}</p>
+    <a href="${escapeHtml(site.cta.button_url)}" class="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">${escapeHtml(site.cta.button_text)}</a>
+  </aside>`
+    : '';
+
+  return `
+<div class="seo-article seo-style-saas-dense max-w-none text-slate-800">
+  <section class="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-5">
+    <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Key Takeaways</p>
+    <ul class="mt-2 list-disc pl-5 space-y-1.5 text-sm">${bullets}</ul>
+  </section>
+  <div class="prose prose-slate max-w-none">${article.content_html}</div>
+  ${cta}
+  <section class="mt-10">
+    <h2 class="text-xl font-bold text-slate-900 mb-3">Frequently Asked Questions</h2>
+    <div class="divide-y divide-slate-200">${faqHtml}</div>
+  </section>
+  ${buildFaqJsonLd(article.faq)}
+</div>`.trim();
+}
+
+function renderB2bIndustrial({ article, site }) {
+  const bullets = (article.summary_bullets || [])
+    .map((b) => `<li style="margin-bottom:6px;">${escapeHtml(b)}</li>`)
+    .join('');
+
+  const faqHtml = (article.faq || [])
+    .map(
+      (item) => `
+      <div style="border-bottom:1px solid #d1d5db;padding:12px 0;">
+        <h3 style="margin:0 0 6px;font-size:1.05rem;color:#111827;">${escapeHtml(item.question)}</h3>
+        <p style="margin:0;color:#374151;line-height:1.6;">${escapeHtml(item.answer)}</p>
+      </div>`
+    )
+    .join('');
+
+  const cta = site.cta
+    ? `
+  <div class="b2b-inquiry-box" style="margin:32px 0;padding:24px;background:#0f172a;color:#f8fafc;border-left:5px solid #f59e0b;border-radius:6px;">
+    <h3 style="margin:0 0 8px;color:#ffffff;font-size:1.25rem;">${escapeHtml(site.cta.heading)}</h3>
+    <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">${escapeHtml(site.cta.description)}</p>
+    <a href="${escapeHtml(site.cta.button_url)}" style="display:inline-block;padding:10px 20px;background:#f59e0b;color:#111827;font-weight:700;text-decoration:none;border-radius:4px;">${escapeHtml(site.cta.button_text)}</a>
+  </div>`
+    : '';
+
+  return `
+<div class="seo-article seo-style-b2b-industrial">
+  <div style="margin-bottom:24px;padding:18px 20px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #1e3a8a;">
+    <strong style="display:block;margin-bottom:8px;color:#1e3a8a;text-transform:uppercase;font-size:0.85rem;">Engineering Summary</strong>
+    <ul style="margin:0;padding-left:20px;color:#1f2937;">${bullets}</ul>
+  </div>
+  ${article.content_html}
+  ${cta}
+  <section style="margin-top:32px;">
+    <h2>Frequently Asked Questions</h2>
+    ${faqHtml}
+  </section>
+  ${buildFaqJsonLd(article.faq)}
+</div>`.trim();
+}
+
+export function renderArticleHtml({ article, site }) {
+  const profile = site.style_profile || 'saas-dense';
+  if (profile === 'b2b-industrial') {
+    return renderB2bIndustrial({ article, site });
+  }
+  return renderSaasDense({ article, site });
+}

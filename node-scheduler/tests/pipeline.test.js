@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseAndValidateArticle } from '../src/ai/validator.js';
+import { renderArticleHtml } from '../src/templates/renderer.js';
+import { createDatabase } from '../src/db/sqlite.js';
+
+test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
+  const raw = '```json\n' + JSON.stringify({
+    title: 'Prefab Steel Warehouse Guide 2026',
+    slug: 'Prefab Steel Warehouse Guide!',
+    meta_title: 'Prefab Steel Warehouse Specs & Pricing Guide',
+    meta_description: 'Compare prefabricated steel warehouse specifications, wind load ratings, and turnkey pricing per square meter.',
+    focus_keyword: 'prefab steel warehouse',
+    summary_bullets: [
+      'Faster erection timelines compared to concrete structures.',
+      'Lower lifecycle maintenance and flexible clear-span layouts.',
+    ],
+    content_html: '<h2>Overview</h2><p>' + 'Industrial steel structures offer superior strength-to-weight ratios and rapid fabrication. '.repeat(5) + '</p>',
+    faq: [
+      { question: 'How much does a steel warehouse cost?', answer: 'Typical turnkey costs range between $85 and $160 per square meter depending on span and load.' },
+      { question: 'How long does installation take?', answer: 'Most 2,000 sqm prefabricated steel warehouses are erected within 4 to 6 weeks.' },
+    ],
+    tags: ['steel', 'warehouse'],
+  }) + '\n```';
+
+  const article = parseAndValidateArticle(raw);
+  assert.equal(article.slug, 'prefab-steel-warehouse-guide');
+  assert.equal(article.faq.length, 2);
+});
+
+test('renderArticleHtml injects distinct SaaS and B2B industrial templates plus FAQ JSON-LD', () => {
+  const article = {
+    title: 'Sample Guide',
+    summary_bullets: ['Bullet one', 'Bullet two'],
+    content_html: '<h2>Section</h2><p>Body text</p>',
+    faq: [{ question: 'Q1?', answer: 'A1 detailed answer.' }],
+  };
+
+  const b2bHtml = renderArticleHtml({
+    article,
+    site: {
+      style_profile: 'b2b-industrial',
+      cta: { heading: 'Get Quote', description: 'Fast response', button_text: 'Quote', button_url: 'https://example.com' },
+    },
+  });
+  assert.match(b2bHtml, /seo-style-b2b-industrial/);
+  assert.match(b2bHtml, /b2b-inquiry-box/);
+  assert.match(b2bHtml, /application\/ld\+json/);
+
+  const saasHtml = renderArticleHtml({
+    article,
+    site: {
+      style_profile: 'saas-dense',
+      cta: { heading: 'Try AIO', description: 'Track citations', button_text: 'Start', button_url: 'https://example.com' },
+    },
+  });
+  assert.match(saasHtml, /seo-style-saas-dense/);
+  assert.match(saasHtml, /bg-indigo-50/);
+  assert.match(saasHtml, /FAQPage/);
+});
+
+test('SQLite store enforces idempotency deduplication and drip-feed slot spacing', () => {
+  const store = createDatabase(':memory:');
+  try {
+    const first = store.upsertKeyword({ siteId: 'defengstructures', keyword: '  Prefab Steel Warehouse  ' });
+    const dup = store.upsertKeyword({ siteId: 'defengstructures', keyword: 'prefab   steel warehouse' });
+    assert.equal(first.created, true);
+    assert.equal(dup.created, false);
+    assert.equal(first.article.id, dup.article.id);
+
+    const slot1 = store.reserveDripPublishDelayMs('defengstructures', { dailyLimit: 8, dripIntervalMinutes: 90 });
+    assert.equal(slot1.delayMs, 0);
+    store.updateState(first.article.id, 'queued_publish', { scheduled_publish_at: slot1.scheduledIso });
+
+    const slot2 = store.reserveDripPublishDelayMs('defengstructures', { dailyLimit: 8, dripIntervalMinutes: 90 });
+    // dailyLimit=8 => 180 min spacing (>= 90 min dripIntervalMinutes)
+    assert.ok(slot2.delayMs >= 179 * 60 * 1000, `Expected >= 179m delay, got ${slot2.delayMs}`);
+  } finally {
+    store.close();
+  }
+});

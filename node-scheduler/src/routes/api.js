@@ -1,0 +1,168 @@
+import express from 'express';
+import { parse } from 'csv-parse/sync';
+import { config, getSiteConfig, loadTargets } from '../config.js';
+
+export function createApiRouter({ store, scrapeQueue }) {
+  const router = express.Router();
+
+  // Bearer token auth for /api/* endpoints
+  router.use((req, res, next) => {
+    const auth = req.headers.authorization || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token || token !== config.apiBearerToken) {
+      return res.status(401).json({ error: 'Unauthorized: invalid Bearer token' });
+    }
+    next();
+  });
+
+  router.get('/sites', (req, res) => {
+    const targets = loadTargets(true);
+    const sanitized = Object.entries(targets.sites || {}).map(([id, s]) => ({
+      id,
+      name: s.name,
+      domain: s.domain,
+      type: s.type,
+      style_profile: s.style_profile,
+      default_status: s.publish?.default_status || 'publish',
+      daily_limit: s.publish?.daily_limit || 10,
+      drip_interval_minutes: s.publish?.drip_interval_minutes || 60,
+    }));
+    res.json({ mock_mode: config.mockMode, sites: sanitized });
+  });
+
+  /**
+   * Enqueue one or more keywords via JSON:
+   * { "site_id": "defengstructures", "keywords": ["prefab steel warehouse"], "immediate_publish": false }
+   */
+  router.post('/keywords', async (req, res) => {
+    try {
+      const { site_id, keywords, intent = 'informational', publish_status, immediate_publish = false } = req.body || {};
+      if (!site_id || !Array.isArray(keywords) || keywords.length === 0) {
+        return res.status(400).json({ error: 'site_id and non-empty keywords[] are required' });
+      }
+
+      const site = getSiteConfig(site_id);
+      const effectiveStatus = publish_status || site.publish?.default_status || 'publish';
+
+      const queued = [];
+      const skipped = [];
+
+      for (const rawKw of keywords) {
+        const kw = typeof rawKw === 'string' ? rawKw : rawKw?.keyword;
+        const kwIntent = (typeof rawKw === 'object' && rawKw?.intent) || intent;
+        if (!kw || String(kw).trim().length < 2) continue;
+
+        const { created, article } = store.upsertKeyword({
+          siteId: site_id,
+          keyword: kw,
+          intent: kwIntent,
+          publishStatus: effectiveStatus,
+        });
+
+        if (!created) {
+          skipped.push({ keyword: article.keyword, existing_id: article.id, state: article.state });
+          continue;
+        }
+
+        await scrapeQueue.add(
+          'scrape-keyword',
+          { articleId: article.id, immediatePublish: Boolean(immediate_publish) },
+          { jobId: `scrape-${article.id}` }
+        );
+        queued.push({ id: article.id, keyword: article.keyword, state: article.state });
+      }
+
+      res.status(202).json({
+        site_id,
+        queued_count: queued.length,
+        skipped_duplicates: skipped.length,
+        queued,
+        skipped,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  /**
+   * Bulk CSV import (Content-Type: text/csv)
+   * Expected header: site_id,keyword,intent,publish_status
+   */
+  router.post(
+    '/keywords/csv',
+    express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }),
+    async (req, res) => {
+      try {
+        const records = parse(req.body || '', {
+          columns: true,
+          skip_empty_lines: true,
+          trim: true,
+        });
+
+        const queued = [];
+        const skipped = [];
+
+        for (const row of records) {
+          if (!row.site_id || !row.keyword) continue;
+          const site = getSiteConfig(row.site_id);
+          const effectiveStatus = row.publish_status || site.publish?.default_status || 'publish';
+
+          const { created, article } = store.upsertKeyword({
+            siteId: row.site_id,
+            keyword: row.keyword,
+            intent: row.intent || 'informational',
+            publishStatus: effectiveStatus,
+          });
+
+          if (!created) {
+            skipped.push({ site_id: row.site_id, keyword: article.keyword, existing_id: article.id });
+            continue;
+          }
+
+          await scrapeQueue.add(
+            'scrape-keyword',
+            { articleId: article.id, immediatePublish: false },
+            { jobId: `scrape-${article.id}` }
+          );
+          queued.push({ id: article.id, site_id: row.site_id, keyword: article.keyword });
+        }
+
+        res.status(202).json({
+          queued_count: queued.length,
+          skipped_duplicates: skipped.length,
+          queued,
+          skipped,
+        });
+      } catch (err) {
+        res.status(400).json({ error: `CSV import failed: ${err.message}` });
+      }
+    }
+  );
+
+  router.get('/articles', (req, res) => {
+    const { site_id, state, limit = '50', offset = '0' } = req.query;
+    const rows = store.listArticles({
+      siteId: site_id ? String(site_id) : undefined,
+      state: state ? String(state) : undefined,
+      limit: Math.min(200, Math.max(1, Number(limit) || 50)),
+      offset: Math.max(0, Number(offset) || 0),
+    });
+    res.json({ count: rows.length, articles: rows });
+  });
+
+  router.get('/articles/:id', (req, res) => {
+    const article = store.getArticleById(Number(req.params.id));
+    if (!article) return res.status(404).json({ error: 'Article not found' });
+    res.json({
+      ...article,
+      serp_json: article.serp_json ? JSON.parse(article.serp_json) : null,
+      generated_json: article.generated_json ? JSON.parse(article.generated_json) : null,
+    });
+  });
+
+  router.get('/stats', (req, res) => {
+    res.json({ mock_mode: config.mockMode, ...store.getStats() });
+  });
+
+  return router;
+}

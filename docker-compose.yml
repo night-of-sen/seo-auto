@@ -1,0 +1,113 @@
+# ==============================================================================
+# Hostinger KVM2 Zero-Impact Isolated Stack for SEO Matrix Pipeline (Method 2)
+# - Completely isolated from synthplay-* containers & synthplay-redis-1
+# - Hard CPU/RAM caps + low cpu_shares (256) + oom_score_adj (500) for 0B Swap safety
+# - Mandatory log rotation (30MB max per container)
+# - Zero public port exposure (only 127.0.0.1:3100 for SSH tunnel access)
+# ==============================================================================
+
+x-logging-defaults: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  seo-redis:
+    image: redis:7-alpine
+    container_name: seo-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "200mb"
+      - --maxmemory-policy
+      - "noeviction"
+      - --requirepass
+      - "${REDIS_PASSWORD:-change_me_redis_secret}"
+    volumes:
+      - seo_redis_data:/data
+    networks:
+      - seo_internal_net
+    # Hard resource limits & OOM protection for synthplay.games
+    cpus: 0.25
+    mem_limit: 256m
+    cpu_shares: 256
+    oom_score_adj: 500
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-change_me_redis_secret}"
+
+  seo-python-scraper:
+    build:
+      context: ./python-scraper
+      dockerfile: Dockerfile
+    container_name: seo-python-scraper
+    restart: unless-stopped
+    env_file:
+      - .env
+    networks:
+      - seo_internal_net
+    # No host port bindings — internal Docker network only
+    cpus: 0.50
+    mem_limit: 512m
+    cpu_shares: 256
+    oom_score_adj: 500
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  seo-node-scheduler:
+    build:
+      context: ./node-scheduler
+      dockerfile: Dockerfile
+    container_name: seo-node-scheduler
+    restart: unless-stopped
+    depends_on:
+      seo-redis:
+        condition: service_healthy
+      seo-python-scraper:
+        condition: service_healthy
+    env_file:
+      - .env
+    ports:
+      # Bound strictly to localhost — never touches 80/443/3000/3001 used by synthplay
+      - "127.0.0.1:${PORT:-3100}:3100"
+    volumes:
+      - seo_sqlite_data:/data
+      - ./config:/config:ro
+    networks:
+      - seo_internal_net
+    cpus: 0.50
+    mem_limit: 512m
+    cpu_shares: 256
+    oom_score_adj: 500
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  seo_internal_net:
+    name: seo_internal_net
+    driver: bridge
+
+volumes:
+  seo_redis_data:
+    name: seo_redis_data
+  seo_sqlite_data:
+    name: seo_sqlite_data

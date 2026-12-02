@@ -1,0 +1,82 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+function interpolateEnv(value) {
+  if (typeof value === 'string') {
+    return value.replace(/\$\{([A-Z0-9_]+)\}/gi, (_, key) => process.env[key] ?? '');
+  }
+  if (Array.isArray(value)) {
+    return value.map(interpolateEnv);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, interpolateEnv(v)])
+    );
+  }
+  return value;
+}
+
+export const config = {
+  mockMode: (process.env.MOCK_MODE ?? 'true').toLowerCase() === 'true',
+  port: Number(process.env.PORT || 3100),
+  adminUser: process.env.ADMIN_USER || 'admin',
+  adminPassword: process.env.ADMIN_PASSWORD || 'change_me_to_a_strong_password',
+  apiBearerToken: process.env.API_BEARER_TOKEN || 'change_me_to_a_random_32char_token',
+
+  redis: {
+    host: process.env.REDIS_HOST || '127.0.0.1',
+    port: Number(process.env.REDIS_PORT || 6379),
+    password: process.env.REDIS_PASSWORD || undefined,
+  },
+
+  scraperUrl: (process.env.SCRAPER_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
+  sqlitePath: process.env.SQLITE_PATH || path.resolve('./data/seo.db'),
+  targetsConfigPath:
+    process.env.TARGETS_CONFIG_PATH || path.resolve('../config/targets.example.json'),
+
+  concurrency: {
+    scrape: Number(process.env.SCRAPE_CONCURRENCY || 2),
+    generate: Number(process.env.GENERATE_CONCURRENCY || 2),
+    publish: Number(process.env.PUBLISH_CONCURRENCY || 2),
+  },
+
+  llm: {
+    baseUrl: process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1',
+    apiKey: process.env.LLM_API_KEY || '',
+    model: process.env.LLM_MODEL || 'deepseek-chat',
+    temperature: Number(process.env.LLM_TEMPERATURE || 0.4),
+    maxTokens: Number(process.env.LLM_MAX_TOKENS || 4096),
+  },
+};
+
+let cachedTargets = null;
+
+export function loadTargets(forceReload = false) {
+  if (cachedTargets && !forceReload) return cachedTargets;
+
+  let filePath = config.targetsConfigPath;
+  if (!fs.existsSync(filePath)) {
+    const fallback = path.resolve(path.dirname(filePath), 'targets.example.json');
+    if (fs.existsSync(fallback)) {
+      filePath = fallback;
+    } else {
+      throw new Error(`Targets config file not found at ${filePath}`);
+    }
+  }
+
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  cachedTargets = interpolateEnv(raw);
+  return cachedTargets;
+}
+
+export function getSiteConfig(siteId) {
+  const targets = loadTargets();
+  const site = targets.sites?.[siteId];
+  if (!site) {
+    throw new Error(`Unknown site_id "${siteId}". Available: ${Object.keys(targets.sites || {}).join(', ')}`);
+  }
+  return { id: siteId, ...site };
+}

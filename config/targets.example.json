@@ -1,0 +1,51 @@
+{
+  "sites": {
+    "defengstructures": {
+      "name": "Defeng Steel Structures",
+      "domain": "https://defengstructures.com",
+      "type": "wordpress",
+      "language": "en",
+      "style_profile": "b2b-industrial",
+      "brand_voice": "Authoritative B2B industrial engineering tone, emphasizing structural durability, ISO/CE compliance, turnkey delivery, and ROI for warehouse and factory buyers.",
+      "cta": {
+        "heading": "Request a Custom Steel Structure Engineering Quote",
+        "description": "Share your span, height, wind/snow load requirements, and project country. Our structural engineers respond within 24 hours.",
+        "button_text": "Get Free Structural Quote",
+        "button_url": "https://defengstructures.com/contact/"
+      },
+      "publish": {
+        "default_status": "publish",
+        "daily_limit": 8,
+        "drip_interval_minutes": 90,
+        "wp_api_base": "https://defengstructures.com/wp-json/wp/v2",
+        "wp_username": "${WP_DEFENG_USER}",
+        "wp_app_password": "${WP_DEFENG_APP_PASSWORD}",
+        "seo_plugin": "rankmath",
+        "default_category_ids": [1],
+        "author_id": 1
+      }
+    },
+    "globalfacthub": {
+      "name": "GlobalFactHub AIO",
+      "domain": "https://globalfacthub.com",
+      "type": "webhook",
+      "language": "en",
+      "style_profile": "saas-dense",
+      "brand_voice": "Crisp, data-driven developer and SaaS analytical tone with scannable comparison tables, concise takeaways, and verifiable technical accuracy.",
+      "cta": {
+        "heading": "Monitor Your Brand Visibility Across AI Search",
+        "description": "Track real-time citations across ChatGPT, Perplexity, and Google AI Overviews with GlobalFactHub.",
+        "button_text": "Start Free AIO Audit",
+        "button_url": "https://globalfacthub.com/signup"
+      },
+      "publish": {
+        "default_status": "publish",
+        "daily_limit": 12,
+        "drip_interval_minutes": 60,
+        "webhook_url": "https://globalfacthub.com/api/v1/seo/ingest",
+        "bearer_token": "${SAAS_GLOBALFACTHUB_TOKEN}",
+        "hmac_secret": "${SAAS_GLOBALFACTHUB_HMAC_SECRET}"
+      }
+    }
+  }
+}
