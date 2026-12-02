@@ -6,6 +6,7 @@ import { publishArticle } from '../publishers/index.js';
 import { fetchFeaturedImage } from '../media/images.js';
 import { submitToIndexNow } from '../indexing/indexnow.js';
 import { sendFailureAlert } from '../notify/notifier.js';
+import { injectInlineImage } from '../templates/renderer.js';
 
 export function startPublishWorker({ connection, store }) {
   const worker = new Worker(
@@ -19,7 +20,6 @@ export function startPublishWorker({ connection, store }) {
 
       const site = getSiteConfig(row.site_id);
       const article = JSON.parse(row.generated_json);
-      const renderedHtml = row.rendered_html;
 
       store.updateState(articleId, 'publishing', { error_message: null });
       logger.info('Publishing article', {
@@ -34,6 +34,9 @@ export function startPublishWorker({ connection, store }) {
         keyword: article.focus_keyword || row.keyword,
         site,
       });
+
+      // Embed responsive inline illustration into article body HTML
+      const renderedHtml = injectInlineImage(row.rendered_html, featuredImage);
 
       // Step 2: Publish to WordPress or SaaS Webhook
       const result = await publishArticle({
@@ -54,6 +57,7 @@ export function startPublishWorker({ connection, store }) {
       }
 
       store.updateState(articleId, 'published', {
+        rendered_html: renderedHtml,
         remote_post_id: result.remotePostId,
         published_url: result.publishedUrl,
         featured_image_url: featuredImage?.url || null,

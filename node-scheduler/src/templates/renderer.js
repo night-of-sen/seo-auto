@@ -111,3 +111,36 @@ export function renderArticleHtml({ article, site }) {
   }
   return renderSaasDense({ article, site });
 }
+
+/**
+ * Inject a responsive editorial <figure> inside rendered HTML (before the 2nd <h2>,
+ * or at the start of the article body if fewer than two <h2> tags exist).
+ */
+export function injectInlineImage(renderedHtml, image) {
+  if (!renderedHtml || !image?.url || /<img\s/i.test(renderedHtml)) {
+    return renderedHtml;
+  }
+
+  const figure = `
+<figure style="margin:24px 0;text-align:center;">
+  <img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt || '')}" loading="lazy" style="width:100%;max-height:460px;object-fit:cover;border-radius:10px;display:block;" />
+  ${image.credit ? `<figcaption style="margin-top:8px;font-size:0.8rem;color:#64748b;">${escapeHtml(image.credit)}</figcaption>` : ''}
+</figure>`.trim();
+
+  // Insert before the 2nd <h2> so it serves as an in-body illustration without duplicating the top hero thumbnail
+  let h2Count = 0;
+  const replaced = renderedHtml.replace(/<h2\b/gi, (match) => {
+    h2Count += 1;
+    return h2Count === 2 ? `${figure}\n${match}` : match;
+  });
+
+  if (h2Count >= 2) {
+    return replaced;
+  }
+
+  // Fallback: insert right before the first <h2>, or prepend
+  if (/<h2\b/i.test(renderedHtml)) {
+    return renderedHtml.replace(/<h2\b/i, `${figure}\n<h2`);
+  }
+  return `${figure}\n${renderedHtml}`;
+}

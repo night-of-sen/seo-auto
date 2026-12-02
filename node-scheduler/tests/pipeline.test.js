@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseAndValidateArticle } from '../src/ai/validator.js';
-import { renderArticleHtml } from '../src/templates/renderer.js';
+import { renderArticleHtml, injectInlineImage } from '../src/templates/renderer.js';
 import { createDatabase } from '../src/db/sqlite.js';
 import { fetchFeaturedImage } from '../src/media/images.js';
 import { submitToIndexNow } from '../src/indexing/indexnow.js';
@@ -62,6 +62,13 @@ test('renderArticleHtml injects distinct SaaS and B2B industrial templates plus 
   assert.match(saasHtml, /seo-style-saas-dense/);
   assert.match(saasHtml, /bg-indigo-50/);
   assert.match(saasHtml, /FAQPage/);
+
+  const withImg = injectInlineImage('<h2>One</h2><p>A</p><h2>Two</h2><p>B</p>', {
+    url: 'https://images.pexels.com/photos/123.jpeg',
+    alt: 'Demo image',
+    credit: 'Photo by Test on Pexels',
+  });
+  assert.match(withImg, /<figure[\s\S]*123\.jpeg[\s\S]*<h2>Two<\/h2>/);
 });
 
 test('SQLite store enforces idempotency deduplication and drip-feed slot spacing', () => {
