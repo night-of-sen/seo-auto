@@ -23,10 +23,13 @@ from .backlinks import (
     ToxicAuditResponse,
     VerifyLinkRequest,
     VerifyLinkResponse,
+    BrokenScanRequest,
+    BrokenScanResponse,
     build_mock_prospects,
     discover_live_prospects,
     audit_toxic_links,
     verify_backlink_live,
+    scan_broken_outbound_links,
 )
 
 app = FastAPI(title="SEO Auto Python Scraper", version="2.0.0")
@@ -143,3 +146,11 @@ async def backlinks_audit(req: ToxicAuditRequest):
 @app.post("/backlinks/verify", response_model=VerifyLinkResponse)
 async def backlinks_verify(req: VerifyLinkRequest):
     return await verify_backlink_live(req)
+
+
+@app.post("/backlinks/broken-links", response_model=BrokenScanResponse)
+async def backlinks_broken_links(req: BrokenScanRequest):
+    try:
+        return await scan_broken_outbound_links(req)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Broken link scan failed: {type(exc).__name__}: {exc}")

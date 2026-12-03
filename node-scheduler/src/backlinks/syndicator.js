@@ -189,10 +189,65 @@ async function publishToHashnode({ site, title, summary, targetUrl, anchorText }
   };
 }
 
+/**
+ * Publish a public technical Markdown Gist to GitHub (DR 96, requires GITHUB_GIST_TOKEN with gist scope).
+ */
+async function publishToGithubGist({ site, title, summary, targetUrl, anchorText }) {
+  if (config.mockMode) {
+    return {
+      channel: 'github_gist',
+      sourceUrl: `https://gist.github.com/mock/gist-${Date.now()}`,
+      relType: 'nofollow',
+    };
+  }
+
+  if (!config.backlinks.githubGistToken) {
+    throw new Error('GITHUB_GIST_TOKEN is not configured in .env');
+  }
+
+  const slug = String(title || 'guide')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  const filename = `${slug || 'seo-guide'}.md`;
+  const md = `# ${title}\n\n${summary}\n\n---\n\n**Full Technical Guide & Reference:** [${anchorText || title}](${targetUrl}) — published by [${site.name}](${site.domain})\n`;
+
+  const resp = await axios.post(
+    'https://api.github.com/gists',
+    {
+      description: `${title} — ${site.name}`,
+      public: true,
+      files: {
+        [filename]: { content: md },
+      },
+    },
+    {
+      headers: {
+        Authorization: `Bearer ${config.backlinks.githubGistToken}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      timeout: 20_000,
+    }
+  );
+
+  if (!resp.data?.html_url) {
+    throw new Error('GitHub Gist API did not return html_url');
+  }
+  return {
+    channel: 'github_gist',
+    sourceUrl: resp.data.html_url,
+    relType: 'nofollow',
+  };
+}
+
 export async function syndicateBacklink({ channel = 'telegraph', site, title, summary, targetUrl, anchorText, tags }) {
   switch (channel) {
     case 'telegraph':
       return publishToTelegraph({ site, title, summary, targetUrl, anchorText });
+    case 'github_gist':
+      return publishToGithubGist({ site, title, summary, targetUrl, anchorText });
     case 'devto':
       return publishToDevto({ site, title, summary, targetUrl, anchorText, tags });
     case 'hashnode':
@@ -205,6 +260,7 @@ export async function syndicateBacklink({ channel = 'telegraph', site, title, su
 export function getSyndicationChannels() {
   return [
     { id: 'telegraph', label: 'Telegraph (免 Key 秒发，立即可用)', configured: true, envHint: '' },
+    { id: 'github_gist', label: 'GitHub Gist (DR 96 开发者生态)', configured: Boolean(config.backlinks.githubGistToken), envHint: 'GITHUB_GIST_TOKEN' },
     { id: 'devto', label: 'Dev.to (DR 90+ 技术社区)', configured: Boolean(config.backlinks.devtoApiKey), envHint: 'DEVTO_API_KEY' },
     {
       id: 'hashnode',

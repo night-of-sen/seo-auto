@@ -105,3 +105,15 @@ def test_backlinks_discover_and_audit():
     body = audit.json()
     assert body["toxic_count"] == 2
     assert body["safe_count"] == 1
+
+
+def test_backlinks_broken_links():
+    resp = client.post(
+        "/backlinks/broken-links",
+        json={"page_url": "https://example.com/resources", "max_links": 10, "mock": True},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["broken_count"] >= 1
+    assert body["broken_links"][0]["http_status"] in (404, 410)
+

@@ -114,6 +114,26 @@ class VerifyLinkResponse(BaseModel):
     found_href: str = ""
 
 
+class BrokenLinkItem(BaseModel):
+    broken_url: str
+    anchor_text: str = ""
+    http_status: int = 0
+    reason: str = ""
+
+
+class BrokenScanRequest(BaseModel):
+    page_url: str
+    max_links: int = Field(default=30, ge=5, le=60)
+    mock: Optional[bool] = None
+
+
+class BrokenScanResponse(BaseModel):
+    page_url: str
+    checked_count: int
+    broken_count: int
+    broken_links: List[BrokenLinkItem] = Field(default_factory=list)
+
+
 def _extract_domain(url: str) -> str:
     raw = (url or "").strip()
     if not raw.startswith(("http://", "https://")):
@@ -446,4 +466,101 @@ async def verify_backlink_live(req: VerifyLinkRequest) -> VerifyLinkResponse:
             http_status=0,
             is_live=False,
             rel_type="unknown",
+        )
+
+
+async def _check_outbound_link(client: httpx.AsyncClient, url: str, anchor: str) -> Optional[BrokenLinkItem]:
+    try:
+        resp = await client.head(
+            url,
+            headers={"User-Agent": settings.user_agent},
+            follow_redirects=True,
+            timeout=7.0,
+        )
+        if resp.status_code in (405, 403):
+            resp = await client.get(
+                url,
+                headers={"User-Agent": settings.user_agent},
+                follow_redirects=True,
+                timeout=7.0,
+            )
+        if resp.status_code in (404, 410) or resp.status_code >= 500:
+            return BrokenLinkItem(
+                broken_url=url,
+                anchor_text=anchor,
+                http_status=resp.status_code,
+                reason=f"HTTP {resp.status_code}",
+            )
+        return None
+    except httpx.ConnectError:
+        return BrokenLinkItem(broken_url=url, anchor_text=anchor, http_status=0, reason="DNS/Connection dead")
+    except Exception:
+        return None
+
+
+async def scan_broken_outbound_links(req: BrokenScanRequest) -> BrokenScanResponse:
+    """Scan a resource/blog page for dead outbound links (Broken Link Hijacking)."""
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    if use_mock:
+        return BrokenScanResponse(
+            page_url=req.page_url,
+            checked_count=12,
+            broken_count=2,
+            broken_links=[
+                BrokenLinkItem(
+                    broken_url="https://old-dead-guide.example/steel-cost-2021",
+                    anchor_text="steel building cost breakdown",
+                    http_status=404,
+                    reason="HTTP 404",
+                ),
+                BrokenLinkItem(
+                    broken_url="https://expired-tool.example/ai-tracker",
+                    anchor_text="ai search citation tracker",
+                    http_status=0,
+                    reason="DNS/Connection dead",
+                ),
+            ],
+        )
+
+    page_dom = _extract_domain(req.page_url)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        resp = await client.get(
+            req.page_url,
+            headers={"User-Agent": settings.user_agent},
+            follow_redirects=True,
+        )
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text[:500_000], "lxml")
+
+        outbound = []
+        seen = set()
+        for a in soup.find_all("a", href=True):
+            href = a["href"].strip()
+            if not href.startswith(("http://", "https://")):
+                continue
+            dom = _extract_domain(href)
+            if not dom or dom == page_dom or href in seen:
+                continue
+            if any(dom == ex or dom.endswith("." + ex) for ex in EXCLUDED_DOMAINS):
+                continue
+            seen.add(href)
+            anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True))[:120]
+            outbound.append((href, anchor))
+            if len(outbound) >= req.max_links:
+                break
+
+        sem = asyncio.Semaphore(8)
+
+        async def _guarded(u, anc):
+            async with sem:
+                return await _check_outbound_link(client, u, anc)
+
+        checked = await asyncio.gather(*[_guarded(u, anc) for u, anc in outbound])
+        broken = [item for item in checked if item is not None]
+
+        return BrokenScanResponse(
+            page_url=req.page_url,
+            checked_count=len(outbound),
+            broken_count=len(broken),
+            broken_links=broken,
         )

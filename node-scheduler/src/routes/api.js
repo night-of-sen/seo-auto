@@ -514,7 +514,7 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
   });
 
   // --- Backlink Engine & Toxic Disavow Endpoints ---
-  router.use('/backlinks', createBacklinksRouter({ store }));
+  router.use('/backlinks', createBacklinksRouter({ store, scrapeQueue }));
 
   return router;
 }

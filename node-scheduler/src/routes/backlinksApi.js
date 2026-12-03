@@ -3,8 +3,14 @@ import axios from 'axios';
 import { parse } from 'csv-parse/sync';
 import { config, getSiteConfig } from '../config.js';
 import { generateDisavowTxt } from '../backlinks/disavow.js';
-import { generateOutreachDraft } from '../backlinks/outreachAi.js';
+import {
+  generateOutreachDraft,
+  generateBrokenLinkEmail,
+  generatePrPitch,
+} from '../backlinks/outreachAi.js';
 import { syndicateBacklink, getSyndicationChannels } from '../backlinks/syndicator.js';
+import { isSmtpConfigured, sendOutreachEmail } from '../backlinks/mailer.js';
+import { VERTICAL_DIRECTORIES } from '../backlinks/directories.js';
 import { sendNotification } from '../notify/notifier.js';
 
 function parseBacklinksInput(rawText) {
@@ -49,7 +55,7 @@ function parseBacklinksInput(rawText) {
     });
 }
 
-export function createBacklinksRouter({ store }) {
+export function createBacklinksRouter({ store, scrapeQueue }) {
   const router = express.Router();
 
   // --- 1. Discovery Engine ---
@@ -298,6 +304,190 @@ export function createBacklinksRouter({ store }) {
     } catch (err) {
       res.status(500).send(err.message);
     }
+  });
+
+  // --- 5. One-Click Multi-Platform Broadcast Syndication ---
+  router.post('/syndicate-all', async (req, res) => {
+    try {
+      const { site_id, article_id, title, summary, target_url, anchor_text } = req.body || {};
+      if (!site_id) return res.status(400).json({ error: 'site_id is required' });
+      const site = getSiteConfig(site_id);
+
+      let finalTitle = title;
+      let finalSummary = summary;
+      let finalTargetUrl = target_url || site.domain;
+      let finalAnchor = anchor_text || site.name;
+      let tags = [];
+
+      if (article_id) {
+        const row = store.getArticleById(Number(article_id));
+        if (!row) return res.status(404).json({ error: 'Article not found' });
+        const gen = row.generated_json ? JSON.parse(row.generated_json) : {};
+        finalTitle = finalTitle || gen.title || row.keyword;
+        finalSummary =
+          finalSummary ||
+          [gen.meta_description, ...(gen.summary_bullets || []).map((b) => `• ${b}`)].filter(Boolean).join('\n\n');
+        finalTargetUrl = target_url || row.published_url || site.domain;
+        finalAnchor = anchor_text || gen.focus_keyword || row.keyword;
+        tags = gen.tags || [];
+      }
+
+      if (!finalTitle || !finalSummary) {
+        return res.status(400).json({ error: 'Provide either article_id or both title and summary' });
+      }
+
+      const configuredChannels = getSyndicationChannels().filter((c) => c.configured);
+      const results = [];
+      for (const ch of configuredChannels) {
+        try {
+          const published = await syndicateBacklink({
+            channel: ch.id,
+            site,
+            title: finalTitle,
+            summary: finalSummary,
+            targetUrl: finalTargetUrl,
+            anchorText: finalAnchor,
+            tags,
+          });
+          const asset = store.upsertBacklinkAsset({
+            siteId: site_id,
+            articleId: article_id ? Number(article_id) : null,
+            channel: published.channel,
+            sourceUrl: published.sourceUrl,
+            targetUrl: finalTargetUrl,
+            anchorText: finalAnchor,
+            relType: published.relType,
+            httpStatus: 200,
+            isLive: 1,
+          });
+          results.push({ channel: ch.id, ok: true, source_url: published.sourceUrl, asset });
+        } catch (err) {
+          results.push({ channel: ch.id, ok: false, error: err.response?.data?.error || err.message });
+        }
+      }
+
+      res.status(201).json({
+        site_id,
+        attempted: configuredChannels.length,
+        succeeded: results.filter((r) => r.ok).length,
+        results,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- 6. Broken Link Hijacking Engine ---
+  router.post('/scan-broken', async (req, res) => {
+    try {
+      const { page_url, max_links = 35 } = req.body || {};
+      if (!page_url) return res.status(400).json({ error: 'page_url is required' });
+      const resp = await axios.post(
+        `${config.scraperUrl}/backlinks/broken-links`,
+        {
+          page_url: String(page_url).trim(),
+          max_links: Math.min(60, Math.max(5, Number(max_links) || 35)),
+          mock: config.mockMode,
+        },
+        { timeout: 60_000 }
+      );
+      res.json(resp.data);
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.detail || err.message });
+    }
+  });
+
+  router.post('/broken-replace', async (req, res) => {
+    try {
+      const { site_id, keyword, immediate_publish = false } = req.body || {};
+      if (!site_id || !keyword) return res.status(400).json({ error: 'site_id and keyword are required' });
+      if (!scrapeQueue) return res.status(503).json({ error: 'scrapeQueue is not available' });
+
+      const site = getSiteConfig(site_id);
+      const effectiveStatus = site.publish?.default_status || 'publish';
+      const { created, article } = store.upsertKeyword({
+        siteId: site_id,
+        keyword: String(keyword).trim(),
+        intent: 'informational',
+        publishStatus: effectiveStatus,
+      });
+
+      if (created) {
+        await scrapeQueue.add(
+          'scrape-keyword',
+          { articleId: article.id, immediatePublish: Boolean(immediate_publish) },
+          { jobId: `scrape-${article.id}` }
+        );
+      }
+
+      res.status(202).json({
+        created,
+        article_id: article.id,
+        keyword: article.keyword,
+        state: article.state,
+        published_url: article.published_url || '',
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.post('/broken-email', async (req, res) => {
+    try {
+      const { site_id, page_url, broken_url, anchor_text = '', replacement_url = '' } = req.body || {};
+      if (!site_id || !page_url || !broken_url) {
+        return res.status(400).json({ error: 'site_id, page_url, and broken_url are required' });
+      }
+      const site = getSiteConfig(site_id);
+      const draft = await generateBrokenLinkEmail({
+        site,
+        pageUrl: page_url,
+        brokenUrl: broken_url,
+        anchorText: anchor_text,
+        replacementUrl: replacement_url || site.domain,
+      });
+      res.json(draft);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- 7. Digital PR Journalist Query Pitch (HARO / Connectively / Qwoted) ---
+  router.post('/pr-pitch', async (req, res) => {
+    try {
+      const { site_id, journalist_query, expert_name = 'Founder & Lead Engineer' } = req.body || {};
+      if (!site_id || !journalist_query) {
+        return res.status(400).json({ error: 'site_id and journalist_query are required' });
+      }
+      const site = getSiteConfig(site_id);
+      const pitch = await generatePrPitch({
+        site,
+        journalistQuery: String(journalist_query).trim(),
+        expertName: String(expert_name || 'Founder & Lead Engineer').trim(),
+      });
+      res.json(pitch);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- 8. Direct SMTP Outreach Email Sender ---
+  router.post('/send-email', async (req, res) => {
+    try {
+      const { to, subject, body } = req.body || {};
+      const result = await sendOutreachEmail({ to, subject, body });
+      res.json({ sent: true, ...result });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- 9. Curated Vertical High-DR Directory Checklists ---
+  router.get('/directories', (req, res) => {
+    res.json({
+      smtp_configured: isSmtpConfigured(),
+      directories: VERTICAL_DIRECTORIES,
+    });
   });
 
   return router;
