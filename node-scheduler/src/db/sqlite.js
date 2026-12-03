@@ -343,6 +343,9 @@ export function createDatabase(dbPath) {
     },
 
     upsertPoolKeywords(siteId, seedKeyword, ideas = []) {
+      const existsInArticlesStmt = db.prepare(
+        `SELECT 1 FROM articles WHERE site_id = ? AND keyword = ? LIMIT 1`
+      );
       const stmt = db.prepare(`
         INSERT INTO keyword_pool (site_id, seed_keyword, keyword, search_volume, keyword_difficulty, cpc, intent, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'new')
@@ -355,6 +358,8 @@ export function createDatabase(dbPath) {
       for (const idea of ideas) {
         const kw = normalizeKeyword(idea.keyword);
         if (!kw || kw.length < 2) continue;
+        // Never pollute keyword pool with keywords already published or queued in articles
+        if (existsInArticlesStmt.get(siteId, kw)) continue;
         const info = stmt.run(
           siteId,
           seedKeyword || '',
@@ -370,17 +375,19 @@ export function createDatabase(dbPath) {
     },
 
     listPoolKeywords({ siteId, status, limit = 100 } = {}) {
-      const where = [];
+      const where = [
+        `NOT EXISTS (SELECT 1 FROM articles a WHERE a.site_id = keyword_pool.site_id AND a.keyword = keyword_pool.keyword)`,
+      ];
       const params = [];
       if (siteId) {
-        where.push('site_id = ?');
+        where.push('keyword_pool.site_id = ?');
         params.push(siteId);
       }
       if (status) {
-        where.push('status = ?');
+        where.push('keyword_pool.status = ?');
         params.push(status);
       }
-      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const clause = `WHERE ${where.join(' AND ')}`;
       return db
         .prepare(
           `SELECT id, site_id, seed_keyword, keyword, search_volume, keyword_difficulty, cpc, intent, status, created_at

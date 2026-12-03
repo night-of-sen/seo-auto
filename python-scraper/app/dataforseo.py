@@ -273,6 +273,16 @@ async def fetch_live_discover(
         }
     ]
 
+    ideas: List[KeywordIdea] = []
+    seen: set[str] = set()
+    total_cost = 0.0
+
+    def _add_idea(idea: KeywordIdea):
+        norm = idea.keyword.strip().lower()
+        if norm and norm not in seen and len(ideas) < limit:
+            seen.add(norm)
+            ideas.append(idea)
+
     # Tier 1: DataForSEO Labs keyword_suggestions (fast 15s timeout)
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
@@ -285,86 +295,78 @@ async def fetch_live_discover(
             data = resp.json()
 
             tasks = data.get("tasks") or []
-            if not tasks or tasks[0].get("status_code") != 20000:
-                msg = tasks[0].get("status_message") if tasks else "Empty DataForSEO response"
-                raise RuntimeError(f"DataForSEO Labs error: {msg}")
+            if tasks and tasks[0].get("status_code") == 20000:
+                task = tasks[0]
+                total_cost += float(task.get("cost") or 0.0)
+                result_list = task.get("result") or []
+                items = result_list[0].get("items", []) if result_list else []
 
-            task = tasks[0]
-            cost_usd = float(task.get("cost") or 0.0)
-            result_list = task.get("result") or []
-            items = result_list[0].get("items", []) if result_list else []
+                for item in items:
+                    kw = item.get("keyword")
+                    if not kw:
+                        continue
+                    kw_info = item.get("keyword_info") or {}
+                    kw_props = item.get("keyword_properties") or {}
+                    intent_info = item.get("search_intent_info") or {}
 
-            ideas: List[KeywordIdea] = []
-            for item in items:
-                kw = item.get("keyword")
-                if not kw:
-                    continue
-                kw_info = item.get("keyword_info") or {}
-                kw_props = item.get("keyword_properties") or {}
-                intent_info = item.get("search_intent_info") or {}
+                    vol = int(kw_info.get("search_volume") or 0)
+                    kd_raw = kw_props.get("keyword_difficulty")
+                    kd = int(kd_raw) if kd_raw is not None else 0
 
-                vol = int(kw_info.get("search_volume") or 0)
-                kd_raw = kw_props.get("keyword_difficulty")
-                kd = int(kd_raw) if kd_raw is not None else 0
+                    if vol < min_search_volume or kd > max_difficulty:
+                        continue
 
-                if vol < min_search_volume or kd > max_difficulty:
-                    continue
-
-                ideas.append(
-                    KeywordIdea(
-                        keyword=kw,
-                        search_volume=vol,
-                        keyword_difficulty=kd,
-                        cpc=float(kw_info.get("cpc") or 0.0),
-                        intent=str(intent_info.get("main_intent") or "informational"),
+                    _add_idea(
+                        KeywordIdea(
+                            keyword=kw,
+                            search_volume=vol,
+                            keyword_difficulty=kd,
+                            cpc=float(kw_info.get("cpc") or 0.0),
+                            intent=str(intent_info.get("main_intent") or "informational"),
+                        )
                     )
-                )
+                    if len(ideas) >= limit:
+                        break
+    except Exception:
+        pass
+
+    # Tier 2: Top up from DataForSEO SERP related_searches + PAA if fewer than limit
+    if len(ideas) < limit:
+        try:
+            serp = await fetch_live_serp(
+                keyword=seed_keyword,
+                location_code=location_code,
+                language_code=language_code,
+                max_competitors=0,
+            )
+            total_cost += serp.cost_usd
+            for kw in serp.related_searches + serp.people_also_ask:
+                _add_idea(KeywordIdea(keyword=kw, intent="informational"))
+                if len(ideas) >= limit:
+                    break
+        except Exception:
+            pass
+
+    # Tier 3: Top up from free Google Suggest (base seed + modifier queries) until reaching limit
+    if len(ideas) < limit:
+        suggest_queries = [
+            seed_keyword,
+            f"best {seed_keyword}",
+            f"how to {seed_keyword}",
+            f"{seed_keyword} tools",
+        ]
+        for q in suggest_queries:
+            if len(ideas) >= limit:
+                break
+            suggest_kws = await _fetch_google_suggest(q, language_code, limit)
+            for kw in suggest_kws:
+                _add_idea(KeywordIdea(keyword=kw, intent="informational"))
                 if len(ideas) >= limit:
                     break
 
-            if ideas:
-                return DiscoverResponse(
-                    seed_keyword=seed_keyword,
-                    mock_mode=False,
-                    ideas=ideas,
-                    cost_usd=cost_usd,
-                )
-    except Exception:
-        pass
-
-    # Tier 2: DataForSEO SERP related_searches + PAA (no competitor HTML download)
-    serp_candidates: List[str] = []
-    serp_cost = 0.0
-    try:
-        serp = await fetch_live_serp(
-            keyword=seed_keyword,
-            location_code=location_code,
-            language_code=language_code,
-            max_competitors=0,
-        )
-        serp_cost = serp.cost_usd
-        serp_candidates = list(dict.fromkeys(serp.related_searches + serp.people_also_ask))
-    except Exception:
-        pass
-
-    # Tier 3: Free Google Suggest Autocomplete fallback if needed
-    if len(serp_candidates) < limit:
-        suggest_kws = await _fetch_google_suggest(seed_keyword, language_code, limit)
-        serp_candidates = list(dict.fromkeys(serp_candidates + suggest_kws))
-
-    fallback_ideas = [
-        KeywordIdea(
-            keyword=kw,
-            search_volume=0,
-            keyword_difficulty=0,
-            cpc=0.0,
-            intent="informational",
-        )
-        for kw in serp_candidates[:limit]
-    ]
     return DiscoverResponse(
         seed_keyword=seed_keyword,
         mock_mode=False,
-        ideas=fallback_ideas,
-        cost_usd=serp_cost,
+        ideas=ideas[:limit],
+        cost_usd=total_cost,
     )
