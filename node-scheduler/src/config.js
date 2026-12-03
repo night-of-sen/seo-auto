@@ -55,6 +55,19 @@ export const config = {
     provider: process.env.IMAGE_PROVIDER || 'pexels', // pexels | unsplash | none
     pexelsApiKey: process.env.PEXELS_API_KEY || '',
     unsplashAccessKey: process.env.UNSPLASH_ACCESS_KEY || '',
+    // AI Image Generation providers
+    openaiImageBaseUrl: process.env.IMAGE_GEN_OPENAI_BASE_URL || 'https://api.openai.com/v1',
+    openaiImageApiKey: process.env.IMAGE_GEN_OPENAI_API_KEY || '',
+    openaiImageModel: process.env.IMAGE_GEN_OPENAI_MODEL || 'gpt-image-1',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    geminiImageModel: process.env.GEMINI_IMAGE_MODEL || 'imagen-3.0-generate-002',
+    replicateApiToken: process.env.REPLICATE_API_TOKEN || '',
+    replicateImageModel: process.env.REPLICATE_IMAGE_MODEL || 'black-forest-labs/flux-schnell',
+    // AI Video Generation providers
+    replicateVideoModel: process.env.REPLICATE_VIDEO_MODEL || 'minimax/video-01',
+    runwayApiKey: process.env.RUNWAY_API_KEY || '',
+    customVideoUrl: process.env.VIDEO_GEN_CUSTOM_URL || '',
+    customVideoApiKey: process.env.VIDEO_GEN_CUSTOM_API_KEY || '',
   },
 
   notify: {

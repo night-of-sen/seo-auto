@@ -4,6 +4,11 @@ import { parse } from 'csv-parse/sync';
 import { config, getSiteConfig, loadTargets } from '../config.js';
 import { runAutoDiscoveryForSite, runDailyReport } from '../scheduler/cron.js';
 import { buildSiteProfileFromSnapshot } from '../ai/siteAnalyzer.js';
+import {
+  getAvailableMediaProviders,
+  generateAiImage,
+  generateAiVideo,
+} from '../media/generator.js';
 
 export function createApiRouter({ store, scrapeQueue, publishQueue }) {
   const router = express.Router();
@@ -41,9 +46,19 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
       drip_interval_minutes: s.publish?.drip_interval_minutes || 60,
       webhook_url: s.publish?.webhook_url || '',
       wp_api_base: s.publish?.wp_api_base || '',
+      indexnow_key: s.indexing?.indexnow_key || '',
       source: dynamicMap[id] ? 'dashboard' : 'targets.json',
     }));
     res.json({ mock_mode: config.mockMode, sites: sanitized });
+  });
+
+  router.get('/sites/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      res.json({ site_id: req.params.siteId, config_block: site });
+    } catch (err) {
+      res.status(404).json({ error: err.message });
+    }
   });
 
   /**
@@ -323,6 +338,177 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
     } catch (err) {
       const detail = err.response?.data?.detail || err.message;
       res.status(400).json({ error: `Site analysis failed: ${detail}` });
+    }
+  });
+
+  /**
+   * Discover keywords into the staging Keyword Pool (with Volume/KD/CPC/Intent) WITHOUT launching yet.
+   * { "site_id": "synthplay", "seed_keyword": "optional override", "limit": 15 }
+   */
+  router.post('/discover/pool', async (req, res) => {
+    try {
+      const { site_id, seed_keyword, limit = 15 } = req.body || {};
+      if (!site_id) return res.status(400).json({ error: 'site_id is required' });
+
+      const site = getSiteConfig(site_id);
+      const disc = site.auto_discovery || {};
+      const seeds = seed_keyword
+        ? [String(seed_keyword).trim()]
+        : Array.isArray(disc.seed_keywords) && disc.seed_keywords.length
+        ? disc.seed_keywords.slice(0, 3)
+        : [site.name || site_id];
+
+      let totalDiscovered = 0;
+      let totalSaved = 0;
+
+      for (const seed of seeds) {
+        try {
+          const resp = await axios.post(
+            `${config.scraperUrl}/discover`,
+            {
+              seed_keyword: seed,
+              language_code: site.language || 'en',
+              limit: Math.min(30, Number(limit) || 15),
+              max_difficulty: disc.max_difficulty ?? 45,
+              min_search_volume: disc.min_search_volume ?? 0,
+              mock: config.mockMode,
+            },
+            { timeout: 55_000 }
+          );
+          const ideas = resp.data?.ideas || [];
+          totalDiscovered += ideas.length;
+          totalSaved += store.upsertPoolKeywords(site_id, seed, ideas);
+        } catch (err) {
+          // Continue to next seed
+        }
+      }
+
+      const pool = store.listPoolKeywords({ siteId: site_id, limit: 100 });
+      res.json({
+        site_id,
+        seeds_used: seeds,
+        discovered: totalDiscovered,
+        saved_to_pool: totalSaved,
+        keywords: pool,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.detail || err.message });
+    }
+  });
+
+  router.get('/keyword-pool', (req, res) => {
+    const { site_id, status } = req.query;
+    const keywords = store.listPoolKeywords({
+      siteId: site_id ? String(site_id) : undefined,
+      status: status ? String(status) : undefined,
+      limit: 150,
+    });
+    res.json({ count: keywords.length, keywords });
+  });
+
+  router.post('/keyword-pool/launch', async (req, res) => {
+    try {
+      const { ids = [], publish_status = 'publish', immediate_publish = false } = req.body || {};
+      if (!Array.isArray(ids) || !ids.length) {
+        return res.status(400).json({ error: 'ids[] is required' });
+      }
+      const rows = store.getPoolKeywordsByIds(ids.map(Number));
+      const queued = [];
+      const skipped = [];
+      const launchedIds = [];
+
+      for (const row of rows) {
+        const site = getSiteConfig(row.site_id);
+        const effectiveStatus = publish_status || site.publish?.default_status || 'publish';
+        const { created, article } = store.upsertKeyword({
+          siteId: row.site_id,
+          keyword: row.keyword,
+          intent: row.intent || 'informational',
+          publishStatus: effectiveStatus,
+        });
+        launchedIds.push(row.id);
+        if (!created) {
+          skipped.push({ keyword: row.keyword, existing_id: article.id });
+          continue;
+        }
+        await scrapeQueue.add(
+          'scrape-keyword',
+          { articleId: article.id, immediatePublish: Boolean(immediate_publish) },
+          { jobId: `scrape-${article.id}` }
+        );
+        queued.push({ id: article.id, site_id: row.site_id, keyword: row.keyword });
+      }
+
+      store.markPoolKeywordsStatus(launchedIds, 'queued');
+      res.status(202).json({
+        queued_count: queued.length,
+        skipped_duplicates: skipped.length,
+        queued,
+        skipped,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/keyword-pool', (req, res) => {
+    const { ids = [] } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length) {
+      return res.status(400).json({ error: 'ids[] is required' });
+    }
+    const deleted = store.deletePoolKeywords(ids.map(Number));
+    res.json({ deleted });
+  });
+
+  // --- AI Image & Video Studio Endpoints ---
+  router.get('/media/providers', (req, res) => {
+    res.json(getAvailableMediaProviders());
+  });
+
+  router.get('/media/assets', (req, res) => {
+    const { media_type, limit = '30' } = req.query;
+    const assets = store.listMediaAssets({
+      mediaType: media_type ? String(media_type) : undefined,
+      limit: Math.min(100, Math.max(1, Number(limit) || 30)),
+    });
+    res.json({ count: assets.length, assets });
+  });
+
+  router.post('/media/generate-image', async (req, res) => {
+    try {
+      const { provider = 'unsplash', prompt, site_id = '', size = '1024x1024' } = req.body || {};
+      const result = await generateAiImage({ provider, prompt, size });
+      const saved = store.createMediaAsset({
+        siteId: site_id,
+        mediaType: 'image',
+        provider: result.provider,
+        prompt,
+        status: result.status,
+        assetUrl: result.assetUrl,
+        externalJobId: result.externalJobId,
+      });
+      res.status(201).json(saved);
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.error?.message || err.message });
+    }
+  });
+
+  router.post('/media/generate-video', async (req, res) => {
+    try {
+      const { provider = 'mock', prompt, site_id = '', duration = 5, aspect_ratio = '16:9' } = req.body || {};
+      const result = await generateAiVideo({ provider, prompt, duration: Number(duration) || 5, aspectRatio: aspect_ratio });
+      const saved = store.createMediaAsset({
+        siteId: site_id,
+        mediaType: 'video',
+        provider: result.provider,
+        prompt,
+        status: result.status,
+        assetUrl: result.assetUrl,
+        externalJobId: result.externalJobId,
+      });
+      res.status(201).json(saved);
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.error?.message || err.message });
     }
   });
 

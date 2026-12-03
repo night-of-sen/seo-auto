@@ -83,6 +83,34 @@ export function createDatabase(dbPath) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS keyword_pool (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      seed_keyword TEXT DEFAULT '',
+      keyword TEXT NOT NULL,
+      search_volume INTEGER DEFAULT 0,
+      keyword_difficulty INTEGER DEFAULT 0,
+      cpc REAL DEFAULT 0,
+      intent TEXT DEFAULT 'informational',
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, keyword)
+    );
+    CREATE INDEX IF NOT EXISTS idx_kw_pool_site_status ON keyword_pool(site_id, status);
+
+    CREATE TABLE IF NOT EXISTS media_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT DEFAULT '',
+      media_type TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      asset_url TEXT DEFAULT '',
+      external_job_id TEXT DEFAULT '',
+      error_message TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   const insertStmt = db.prepare(`
@@ -312,6 +340,100 @@ export function createDatabase(dbPath) {
     deleteDynamicSite(siteId) {
       const info = db.prepare(`DELETE FROM sites WHERE site_id = ?`).run(siteId);
       return info.changes > 0;
+    },
+
+    upsertPoolKeywords(siteId, seedKeyword, ideas = []) {
+      const stmt = db.prepare(`
+        INSERT INTO keyword_pool (site_id, seed_keyword, keyword, search_volume, keyword_difficulty, cpc, intent, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'new')
+        ON CONFLICT(site_id, keyword) DO UPDATE SET
+          search_volume = MAX(keyword_pool.search_volume, excluded.search_volume),
+          keyword_difficulty = CASE WHEN excluded.keyword_difficulty > 0 THEN excluded.keyword_difficulty ELSE keyword_pool.keyword_difficulty END,
+          cpc = CASE WHEN excluded.cpc > 0 THEN excluded.cpc ELSE keyword_pool.cpc END
+      `);
+      let added = 0;
+      for (const idea of ideas) {
+        const kw = normalizeKeyword(idea.keyword);
+        if (!kw || kw.length < 2) continue;
+        const info = stmt.run(
+          siteId,
+          seedKeyword || '',
+          kw,
+          Number(idea.search_volume || 0),
+          Number(idea.keyword_difficulty || 0),
+          Number(idea.cpc || 0),
+          idea.intent || 'informational'
+        );
+        if (info.changes > 0) added += 1;
+      }
+      return added;
+    },
+
+    listPoolKeywords({ siteId, status, limit = 100 } = {}) {
+      const where = [];
+      const params = [];
+      if (siteId) {
+        where.push('site_id = ?');
+        params.push(siteId);
+      }
+      if (status) {
+        where.push('status = ?');
+        params.push(status);
+      }
+      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      return db
+        .prepare(
+          `SELECT id, site_id, seed_keyword, keyword, search_volume, keyword_difficulty, cpc, intent, status, created_at
+           FROM keyword_pool ${clause}
+           ORDER BY search_volume DESC, id DESC
+           LIMIT ?`
+        )
+        .all(...params, limit);
+    },
+
+    getPoolKeywordsByIds(ids = []) {
+      if (!ids.length) return [];
+      const placeholders = ids.map(() => '?').join(',');
+      return db
+        .prepare(`SELECT * FROM keyword_pool WHERE id IN (${placeholders})`)
+        .all(...ids);
+    },
+
+    markPoolKeywordsStatus(ids = [], status = 'queued') {
+      if (!ids.length) return 0;
+      const placeholders = ids.map(() => '?').join(',');
+      const info = db
+        .prepare(`UPDATE keyword_pool SET status = ? WHERE id IN (${placeholders})`)
+        .run(status, ...ids);
+      return info.changes;
+    },
+
+    deletePoolKeywords(ids = []) {
+      if (!ids.length) return 0;
+      const placeholders = ids.map(() => '?').join(',');
+      const info = db
+        .prepare(`DELETE FROM keyword_pool WHERE id IN (${placeholders})`)
+        .run(...ids);
+      return info.changes;
+    },
+
+    createMediaAsset({ siteId = '', mediaType, provider, prompt, status = 'completed', assetUrl = '', externalJobId = '', errorMessage = '' }) {
+      const info = db
+        .prepare(
+          `INSERT INTO media_assets (site_id, media_type, provider, prompt, status, asset_url, external_job_id, error_message)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(siteId, mediaType, provider, prompt, status, assetUrl, externalJobId, errorMessage);
+      return db.prepare(`SELECT * FROM media_assets WHERE id = ?`).get(Number(info.lastInsertRowid));
+    },
+
+    listMediaAssets({ mediaType, limit = 30 } = {}) {
+      if (mediaType) {
+        return db
+          .prepare(`SELECT * FROM media_assets WHERE media_type = ? ORDER BY id DESC LIMIT ?`)
+          .all(mediaType, limit);
+      }
+      return db.prepare(`SELECT * FROM media_assets ORDER BY id DESC LIMIT ?`).all(limit);
     },
 
     close() {

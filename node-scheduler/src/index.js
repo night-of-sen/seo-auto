@@ -19,6 +19,7 @@ import { startCronJobs } from './scheduler/cron.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_INDEX = path.join(__dirname, 'public', 'index.html');
 const PUBLIC_WP_PLUGIN = path.join(__dirname, 'public', 'seo-auto-connector.zip');
+const PUBLIC_STATIC_BRIDGE = path.join(__dirname, 'public', 'seo-ingest.php');
 
 function basicAuthMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
@@ -90,6 +91,10 @@ async function main() {
 
   app.get('/downloads/seo-auto-connector.zip', basicAuthMiddleware, (req, res) => {
     res.download(PUBLIC_WP_PLUGIN, 'seo-auto-connector.zip');
+  });
+
+  app.get('/downloads/seo-ingest.php', basicAuthMiddleware, (req, res) => {
+    res.download(PUBLIC_STATIC_BRIDGE, 'seo-ingest.php');
   });
 
   // Bull Board UI behind Basic Auth

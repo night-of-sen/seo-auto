@@ -160,6 +160,26 @@ test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboa
     const dynamicSites = store.listDynamicSites();
     assert.equal(dynamicSites.synthplay.domain, 'https://synthplay.games');
     assert.equal(store.deleteDynamicSite('synthplay'), true);
+
+    const added = store.upsertPoolKeywords('synthplay', 'browser games', [
+      { keyword: 'free 3d browser games', search_volume: 1200, keyword_difficulty: 22, cpc: 0.45, intent: 'commercial' },
+      { keyword: 'html5 racing games', search_volume: 880, keyword_difficulty: 18, cpc: 0.3, intent: 'informational' },
+    ]);
+    assert.equal(added, 2);
+    const pool = store.listPoolKeywords({ siteId: 'synthplay' });
+    assert.equal(pool.length, 2);
+    assert.equal(pool[0].keyword, 'free 3d browser games');
+    store.markPoolKeywordsStatus([pool[0].id], 'queued');
+    assert.equal(store.deletePoolKeywords([pool[1].id]), 1);
+
+    const asset = store.createMediaAsset({
+      mediaType: 'image',
+      provider: 'mock',
+      prompt: 'steel warehouse',
+      assetUrl: 'https://picsum.photos/seed/test/1200/675',
+    });
+    assert.equal(asset.media_type, 'image');
+    assert.equal(store.listMediaAssets().length, 1);
   } finally {
     store.close();
   }

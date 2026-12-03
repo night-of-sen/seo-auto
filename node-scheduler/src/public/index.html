@@ -33,7 +33,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 24px;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 24px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -54,33 +56,59 @@
     .badge-ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }
     .badge-run { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
     .badge-err { background: rgba(239, 68, 68, 0.18); color: #f87171; }
-    .topbar-actions { display: flex; gap: 10px; align-items: center; }
-    .container { max-width: 1280px; margin: 0 auto; padding: 22px; }
+    .topbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .container { max-width: 1320px; margin: 0 auto; padding: 20px; }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 14px;
-      margin-bottom: 22px;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
     }
     .kpi {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 14px 16px;
+      padding: 12px 15px;
     }
-    .kpi-label { font-size: 0.78rem; color: var(--muted); }
-    .kpi-val { font-size: 1.55rem; font-weight: 700; margin-top: 4px; }
+    .kpi-label { font-size: 0.76rem; color: var(--muted); }
+    .kpi-val { font-size: 1.45rem; font-weight: 700; margin-top: 3px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
       gap: 18px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 18px 20px;
+      margin-bottom: 18px;
     }
     .card h2 {
       margin: 0 0 14px;
@@ -88,43 +116,42 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
     }
     label { display: block; font-size: 0.8rem; color: var(--muted); margin: 10px 0 4px; }
     input, select, textarea {
       width: 100%;
-      padding: 9px 11px;
+      padding: 8px 10px;
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 7px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-family: inherit;
     }
-    textarea { resize: vertical; min-height: 76px; }
+    textarea { resize: vertical; min-height: 74px; }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-    .inline { display: flex; gap: 8px; align-items: center; }
+    .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      padding: 8px 14px;
+      gap: 5px;
+      padding: 8px 13px;
       border-radius: 7px;
       border: 1px solid transparent;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s;
       white-space: nowrap;
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-success { background: var(--success); color: #052e16; }
-    .btn-success:hover { filter: brightness(1.08); }
     .btn-ghost { background: var(--surface-2); color: var(--text); border-color: var(--border); }
-    .btn-ghost:hover { background: #29384f; }
     .btn-danger { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }
     .btn-sm { padding: 4px 9px; font-size: 0.76rem; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -138,27 +165,49 @@
       color: var(--text);
       padding: 12px 16px;
       border-radius: 8px;
-      max-width: 420px;
+      max-width: 440px;
       font-size: 0.86rem;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
       display: none;
-      z-index: 50;
+      z-index: 80;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
     .table-wrap { overflow-x: auto; }
     .sites-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .site-chip {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 11px;
+      gap: 7px;
+      padding: 6px 10px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       border-radius: 8px;
-      font-size: 0.8rem;
+      font-size: 0.79rem;
     }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .media-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .media-card img, .media-card video {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      background: #000;
+      display: block;
+    }
+    .media-meta { padding: 10px 12px; font-size: 0.78rem; }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -189,8 +238,8 @@
       color: #f8fafc;
     }
     .modal-body { padding: 22px; overflow-y: auto; }
-    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.84rem; color: var(--text); }
-    .checkbox-row input { width: auto; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.84rem; }
+    .checkbox-row input, td input[type="checkbox"], th input[type="checkbox"] { width: auto; }
   </style>
 </head>
 <body>
@@ -201,8 +250,9 @@
     </div>
     <div class="topbar-actions">
       <a href="/downloads/seo-auto-connector.zip" class="btn btn-primary btn-sm">📥 下载 WP 插件</a>
-      <button class="btn btn-ghost btn-sm" onclick="triggerDailyReport()">📊 发送每日战报</button>
-      <a href="/admin/queues" target="_blank" class="btn btn-ghost btn-sm">🔧 Bull Board 队列监控</a>
+      <a href="/downloads/seo-ingest.php" class="btn btn-ghost btn-sm">📥 静态站单文件接收器</a>
+      <button class="btn btn-ghost btn-sm" onclick="triggerDailyReport()">📊 每日战报</button>
+      <a href="/admin/queues" target="_blank" class="btn btn-ghost btn-sm">🔧 Bull Board</a>
       <button class="btn btn-ghost btn-sm" onclick="refreshAll()">↻ 刷新</button>
     </div>
   </header>
@@ -217,187 +267,304 @@
       <div class="kpi"><div class="kpi-label">累计 LLM Tokens</div><div class="kpi-val" id="kpiTokens">-</div></div>
     </section>
 
-    <div class="grid-2">
-      <!-- Panel 1: Add / Analyze Website -->
-      <section class="card">
-        <h2>
-          <span>1. 提交新网站（AI 自动分析接入）</span>
-        </h2>
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="switchTab('sites', this)">🌐 站点配置与发布任务</button>
+      <button class="tab-btn" onclick="switchTab('pool', this)">🔍 关键词挖掘池（筛选 / 一键开跑）</button>
+      <button class="tab-btn" onclick="switchTab('media', this)">🎨 AI 图片 &amp; 视频工作室</button>
+    </nav>
 
-        <label>输入网站域名</label>
-        <div class="inline">
-          <input id="analyzeDomain" type="url" placeholder="https://globalfacthub.com 或 https://synthplay.games" />
-          <button id="btnAnalyze" class="btn btn-primary" onclick="analyzeSite()">🤖 AI 自动分析</button>
-        </div>
-        <div class="checkbox-row">
-          <input id="importLinks" type="checkbox" checked />
-          <label for="importLinks" style="margin:0;color:var(--text);">自动抓取 Sitemap 导入现有页面到内链库</label>
-        </div>
+    <!-- ==================== TAB 1: SITES & PUBLISH ==================== -->
+    <div id="tab-sites" class="tab-panel active">
+      <div class="grid-2">
+        <!-- Panel 1: Add / Edit Website -->
+        <section class="card" style="margin-bottom:0;">
+          <h2>
+            <span id="siteFormTitle">1. 站点配置（新增 / 点击右侧站点「编辑」修改）</span>
+            <button class="btn btn-ghost btn-sm" onclick="resetSiteForm()">＋ 新建空白</button>
+          </h2>
 
-        <div id="siteFormWrap" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
-          <div class="row">
-            <div>
-              <label>站点 ID（英文标识）</label>
-              <input id="siteId" placeholder="globalfacthub" />
-            </div>
-            <div>
-              <label>站点名称</label>
-              <input id="siteName" placeholder="GlobalFactHub AIO" />
-            </div>
-          </div>
-
-          <div class="row-3">
-            <div>
-              <label>对接方式</label>
-              <select id="siteType" onchange="togglePublisherFields()">
-                <option value="webhook">通用 Webhook / WP 插件 (推荐)</option>
-                <option value="wordpress">WordPress 应用密码 (旧版)</option>
-              </select>
-            </div>
-            <div>
-              <label>前端排版风格</label>
-              <select id="siteStyle">
-                <option value="wp-theme">WordPress / Elementor 主题原生继承</option>
-                <option value="saas-dense">SaaS 高密度 (Tailwind)</option>
-                <option value="b2b-industrial">B2B 工业风 (内联样式)</option>
-              </select>
-            </div>
-            <div>
-              <label>语言</label>
-              <input id="siteLang" value="en" />
-            </div>
-          </div>
-
-          <div id="webhookFields">
-            <div class="row">
-              <div>
-                <label>接收接口 (自建站 / WP 插件 Webhook URL)</label>
-                <input id="webhookUrl" placeholder="https://example.com/wp-json/seo-auto/v1/ingest" />
-              </div>
-              <div>
-                <label>Bearer Token</label>
-                <input id="webhookToken" placeholder="粘贴插件或自建站的 Bearer Token" />
-              </div>
-            </div>
-          </div>
-
-          <div id="wpFields" style="display:none;">
-            <label>WordPress REST API 地址</label>
-            <input id="wpApiBase" placeholder="https://example.com/wp-json/wp/v2" />
-            <div class="row">
-              <div>
-                <label>WP 用户名</label>
-                <input id="wpUser" placeholder="${WP_SITE_USER}" />
-              </div>
-              <div>
-                <label>WP 应用密码</label>
-                <input id="wpPass" placeholder="${WP_SITE_APP_PASSWORD}" />
-              </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div>
-              <label>每日发布上限 (篇/天)</label>
-              <input id="dailyLimit" type="number" value="8" min="1" max="100" />
-            </div>
-            <div>
-              <label>滴灌发布间隔 (分钟)</label>
-              <input id="dripInterval" type="number" value="90" min="5" max="1440" />
-            </div>
-          </div>
-
-          <label>IndexNow Key（可选，留空或填 WP 插件生成的 32 位 Key）</label>
-          <input id="indexNowKey" placeholder="直接粘贴 WP 插件或自建站的 IndexNow Key" />
-
-          <label>品牌调性 (Brand Voice)</label>
-          <textarea id="brandVoice" placeholder="AI 分析后会自动填充，你也可以按需要微调..."></textarea>
-
-          <label>种子关键词（每行一个，用于自动挖词）</label>
-          <textarea id="seedKeywords" placeholder="ai search optimization&#10;brand citation tracking"></textarea>
-
-          <div style="margin-top:12px; display:flex; justify-content:flex-end;">
-            <button id="btnSaveSite" class="btn btn-success" onclick="saveSite()">💾 保存站点配置（立即生效）</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Panel 2: Create & Launch SEO Task -->
-      <section class="card">
-        <h2>
-          <span>2. 新建 SEO 自动化发布任务</span>
-        </h2>
-
-        <label>已接入站点列表</label>
-        <div id="sitesList" class="sites-list"></div>
-
-        <label>选择目标站点</label>
-        <select id="taskSiteSelect"></select>
-
-        <div class="row">
-          <div>
-            <label>发布状态</label>
-            <select id="taskStatus">
-              <option value="publish">直接发布 (publish)</option>
-              <option value="draft">先存草稿 (draft)</option>
-            </select>
-          </div>
-          <div>
-            <label>排期策略</label>
-            <select id="taskSchedule">
-              <option value="drip">自动滴灌排期（防 Google 惩罚）</option>
-              <option value="immediate">立即执行发布（适合单篇测试）</option>
-            </select>
-          </div>
-        </div>
-
-        <label>方式 A：手动输入关键词（每行一个，自动去重）</label>
-        <textarea id="taskKeywords" placeholder="free online arcade games&#10;best browser racing games 2026"></textarea>
-        <div style="margin-top:10px;">
-          <button id="btnLaunchManual" class="btn btn-primary" onclick="launchManualTask()">🚀 提交关键词并开始自动发布</button>
-        </div>
-
-        <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
-          <label>方式 B：按站点种子词一键自动挖词并开跑</label>
+          <label>AI 一键分析新网站域名</label>
           <div class="inline">
-            <input id="discoverLimit" type="number" value="5" min="1" max="30" style="max-width:110px;" />
-            <button id="btnLaunchDiscover" class="btn btn-success" onclick="launchAutoDiscover()">✨ 自动挖长尾词并开始执行</button>
+            <input id="analyzeDomain" type="url" placeholder="https://example.com" style="flex:1;" />
+            <button id="btnAnalyze" class="btn btn-primary" onclick="analyzeSite()">🤖 AI 自动分析</button>
           </div>
-          <div class="hint">自动调用 DataForSEO Labs 挖掘低难度长尾词，去重后进入抓取 → AI 成文 → 自动配图 → 滴灌发布 → IndexNow 收录全流程。</div>
+          <div class="checkbox-row">
+            <input id="importLinks" type="checkbox" checked />
+            <label for="importLinks" style="margin:0;color:var(--text);">自动抓取 Sitemap 导入现有页面到内链库</label>
+          </div>
+
+          <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+            <div class="row">
+              <div>
+                <label>站点 ID（英文标识）</label>
+                <input id="siteId" placeholder="globalfacthub" />
+              </div>
+              <div>
+                <label>站点名称</label>
+                <input id="siteName" placeholder="GlobalFactHub AIO" />
+              </div>
+            </div>
+
+            <div class="row-3">
+              <div>
+                <label>对接方式</label>
+                <select id="siteType" onchange="togglePublisherFields()">
+                  <option value="webhook">通用 Webhook / WP 插件 (推荐)</option>
+                  <option value="wordpress">WordPress 应用密码 (旧版)</option>
+                </select>
+              </div>
+              <div>
+                <label>前端排版风格</label>
+                <select id="siteStyle">
+                  <option value="wp-theme">WordPress / Elementor 主题原生继承</option>
+                  <option value="saas-dense">SaaS 高密度 (Tailwind)</option>
+                  <option value="b2b-industrial">B2B 工业风 (内联样式)</option>
+                </select>
+              </div>
+              <div>
+                <label>语言</label>
+                <input id="siteLang" value="en" />
+              </div>
+            </div>
+
+            <div id="webhookFields">
+              <div class="row">
+                <div>
+                  <label>接收接口 (Webhook / WP 插件 / seo-ingest.php)</label>
+                  <input id="webhookUrl" placeholder="https://example.com/wp-json/seo-auto/v1/ingest" />
+                </div>
+                <div>
+                  <label>Bearer Token</label>
+                  <input id="webhookToken" placeholder="粘贴插件或自建站的 Bearer Token" />
+                </div>
+              </div>
+            </div>
+
+            <div id="wpFields" style="display:none;">
+              <label>WordPress REST API 地址</label>
+              <input id="wpApiBase" placeholder="https://example.com/wp-json/wp/v2" />
+              <div class="row">
+                <div><label>WP 用户名</label><input id="wpUser" /></div>
+                <div><label>WP 应用密码</label><input id="wpPass" /></div>
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label>每日发布上限 (篇/天) — 可随时编辑调整</label>
+                <input id="dailyLimit" type="number" value="8" min="1" max="100" />
+              </div>
+              <div>
+                <label>滴灌发布间隔 (分钟) — 可随时编辑调整</label>
+                <input id="dripInterval" type="number" value="90" min="5" max="1440" />
+              </div>
+            </div>
+
+            <label>IndexNow Key（可选，直接粘贴 WP 插件或自建站 Key）</label>
+            <input id="indexNowKey" placeholder="32 位 IndexNow Key" />
+
+            <label>品牌调性 (Brand Voice)</label>
+            <textarea id="brandVoice" placeholder="AI 分析后会自动填充，也可随时手动修改..."></textarea>
+
+            <label>种子关键词（每行一个，用于关键词挖掘池）</label>
+            <textarea id="seedKeywords" placeholder="prefab steel warehouse&#10;steel building cost"></textarea>
+
+            <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+              <button class="btn btn-success" onclick="saveSite()">💾 保存站点配置（立即生效）</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel 2: Existing Sites + Manual Launch -->
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>2. 已接入站点 &amp; 手动新建任务</span></h2>
+
+          <label>已接入站点（点「✏️ 编辑」可随时改每日上限、发布间隔、Token、种子词）</label>
+          <div id="sitesList" class="sites-list"></div>
+
+          <label>选择目标站点</label>
+          <select id="taskSiteSelect"></select>
+
+          <div class="row">
+            <div>
+              <label>发布状态</label>
+              <select id="taskStatus">
+                <option value="publish">直接发布 (publish)</option>
+                <option value="draft">先存草稿 (draft)</option>
+              </select>
+            </div>
+            <div>
+              <label>排期策略</label>
+              <select id="taskSchedule">
+                <option value="drip">自动滴灌排期（按站点间隔防惩罚）</option>
+                <option value="immediate">立即执行发布（适合单篇测试）</option>
+              </select>
+            </div>
+          </div>
+
+          <label>手动输入关键词（每行一个，自动去重）</label>
+          <textarea id="taskKeywords" placeholder="free online arcade games&#10;best browser racing games 2026" style="min-height:110px;"></textarea>
+          <div class="inline" style="margin-top:10px;">
+            <button class="btn btn-primary" onclick="launchManualTask()">🚀 提交关键词并开始发布</button>
+            <button class="btn btn-ghost" onclick="switchTab('pool', document.querySelectorAll('.tab-btn')[1])">🔍 去「关键词挖掘池」自动挖词 →</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Panel 3: Articles & Task Monitor -->
+      <section class="card">
+        <h2>
+          <span>3. 实时任务与文章列表</span>
+          <div class="inline">
+            <select id="filterSite" onchange="loadArticles()" style="width:auto; padding:5px 8px; font-size:0.8rem;">
+              <option value="">全部站点</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="loadArticles()">↻ 刷新列表</button>
+          </div>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>站点</th>
+                <th>关键词</th>
+                <th>状态</th>
+                <th>收录推送</th>
+                <th>计划/发布时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="articlesBody">
+              <tr><td colspan="7" style="color:var(--muted);text-align:center;">加载中...</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
 
-    <!-- Panel 3: Articles & Task Monitor -->
-    <section class="card">
-      <h2>
-        <span>3. 实时任务与文章列表</span>
-        <div class="inline">
-          <select id="filterSite" onchange="loadArticles()" style="width:auto; padding:5px 8px; font-size:0.8rem;">
-            <option value="">全部站点</option>
-          </select>
-          <button class="btn btn-ghost btn-sm" onclick="loadArticles()">↻ 刷新列表</button>
+    <!-- ==================== TAB 2: KEYWORD DISCOVERY POOL ==================== -->
+    <div id="tab-pool" class="tab-panel">
+      <section class="card">
+        <h2><span>🔍 关键词挖掘池（先看数据，再勾选发布或一键开跑）</span></h2>
+        <div class="row-3">
+          <div>
+            <label>选择站点</label>
+            <select id="poolSiteSelect" onchange="loadKeywordPool()"></select>
+          </div>
+          <div>
+            <label>自定义种子词（留空则自动用站点已保存的种子词）</label>
+            <input id="poolSeedInput" placeholder="例如: steel structure warehouse" />
+          </div>
+          <div>
+            <label>每次挖掘数量</label>
+            <div class="inline">
+              <input id="poolLimit" type="number" value="15" min="3" max="30" style="max-width:90px;" />
+              <button id="btnDiscoverPool" class="btn btn-primary" onclick="discoverIntoPool()">🔍 挖掘到词库</button>
+            </div>
+          </div>
         </div>
-      </h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>站点</th>
-              <th>关键词</th>
-              <th>状态</th>
-              <th>收录推送</th>
-              <th>计划/发布时间</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody id="articlesBody">
-            <tr><td colspan="7" style="color:var(--muted);text-align:center;">加载中...</td></tr>
-          </tbody>
-        </table>
+
+        <div class="inline" style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border); justify-content:space-between;">
+          <div class="inline">
+            <select id="poolPublishStatus" style="width:auto;">
+              <option value="publish">直接发布 (publish)</option>
+              <option value="draft">先存草稿 (draft)</option>
+            </select>
+            <select id="poolSchedule" style="width:auto;">
+              <option value="drip">自动滴灌排期</option>
+              <option value="immediate">立即执行发布</option>
+            </select>
+            <button class="btn btn-success" onclick="launchSelectedPool()">🚀 发布选中关键词</button>
+            <button class="btn btn-primary" onclick="launchAllNewPool()">⚡ 一键全部开跑 (未入队词)</button>
+          </div>
+          <div class="inline">
+            <button class="btn btn-danger btn-sm" onclick="deleteSelectedPool()">🗑 删除选中</button>
+            <button class="btn btn-ghost btn-sm" onclick="loadKeywordPool()">↻ 刷新词库</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="poolSelectAll" onchange="togglePoolSelectAll(this.checked)" /></th>
+                <th>站点</th>
+                <th>挖掘出的长尾词</th>
+                <th>月搜索量</th>
+                <th>难度 (KD)</th>
+                <th>CPC ($)</th>
+                <th>意图</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="poolBody">
+              <tr><td colspan="8" style="color:var(--muted);text-align:center;">点击上方「🔍 挖掘到词库」开始挖词</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 3: AI IMAGE & VIDEO STUDIO ==================== -->
+    <div id="tab-media" class="tab-panel">
+      <div class="grid-2">
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>🖼 文案配图生成接口</span></h2>
+          <label>选择图片生成 API</label>
+          <select id="imgProvider"></select>
+          <label>图片尺寸</label>
+          <select id="imgSize">
+            <option value="1024x1024">1024x1024 (方形)</option>
+            <option value="1792x1024">1792x1024 (横版文章封面)</option>
+            <option value="1024x1792">1024x1792 (竖版社媒)</option>
+          </select>
+          <label>图片提示词 (Prompt)</label>
+          <textarea id="imgPrompt" placeholder="Modern industrial steel warehouse exterior at golden hour, architectural photography, 4k"></textarea>
+          <div style="margin-top:10px;">
+            <button id="btnGenImg" class="btn btn-primary" onclick="generateImage()">🎨 生成图片</button>
+          </div>
+        </section>
+
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>🎬 短视频生成接口</span></h2>
+          <label>选择视频生成 API</label>
+          <select id="vidProvider"></select>
+          <div class="row">
+            <div>
+              <label>视频时长 (秒)</label>
+              <select id="vidDuration">
+                <option value="5">5 秒</option>
+                <option value="10">10 秒</option>
+              </select>
+            </div>
+            <div>
+              <label>画面比例</label>
+              <select id="vidRatio">
+                <option value="16:9">16:9 (横版)</option>
+                <option value="9:16">9:16 (TikTok / Shorts 竖版)</option>
+              </select>
+            </div>
+          </div>
+          <label>视频提示词 (Prompt)</label>
+          <textarea id="vidPrompt" placeholder="Cinematic drone flyover of a massive modern steel structure factory construction site, smooth camera motion"></textarea>
+          <div style="margin-top:10px;">
+            <button id="btnGenVid" class="btn btn-success" onclick="generateVideo()">🎬 生成视频</button>
+          </div>
+        </section>
       </div>
-    </section>
+
+      <section class="card">
+        <h2>
+          <span>📂 已生成的图片与视频展示墙</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadMediaAssets()">↻ 刷新画廊</button>
+        </h2>
+        <div id="mediaGallery" class="gallery">
+          <div class="hint">暂无素材，在上方选择 API 即可生成图片或视频并直接预览</div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- HTML Preview Modal -->
@@ -416,6 +583,16 @@
   <script>
     let lastAnalyzedBlock = null;
     let cachedSites = [];
+    let cachedPool = [];
+
+    function switchTab(name, btnEl) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+      if (btnEl) btnEl.classList.add('active');
+      if (name === 'pool') loadKeywordPool();
+      if (name === 'media') { loadMediaProviders(); loadMediaAssets(); }
+    }
 
     function showToast(msg, isError = false) {
       const el = document.getElementById('toast');
@@ -442,13 +619,60 @@
       document.getElementById('wpFields').style.display = type === 'wordpress' ? 'block' : 'none';
     }
 
+    function fillSiteForm(siteId, cfg) {
+      lastAnalyzedBlock = cfg;
+      document.getElementById('siteFormTitle').textContent = `1. 正在编辑站点: ${siteId}`;
+      document.getElementById('analyzeDomain').value = cfg.domain || '';
+      document.getElementById('siteId').value = siteId;
+      document.getElementById('siteName').value = cfg.name || '';
+      document.getElementById('siteType').value = cfg.type || 'webhook';
+      document.getElementById('siteStyle').value = cfg.style_profile || 'wp-theme';
+      document.getElementById('siteLang').value = cfg.language || 'en';
+      document.getElementById('brandVoice').value = cfg.brand_voice || '';
+      document.getElementById('seedKeywords').value = (cfg.auto_discovery?.seed_keywords || []).join('\n');
+      document.getElementById('dailyLimit').value = cfg.publish?.daily_limit || 8;
+      document.getElementById('dripInterval').value = cfg.publish?.drip_interval_minutes || 90;
+      document.getElementById('webhookUrl').value = cfg.publish?.webhook_url || `${cfg.domain || ''}/api/v1/seo/ingest`;
+      document.getElementById('webhookToken').value = cfg.publish?.bearer_token || '';
+      document.getElementById('wpApiBase').value = cfg.publish?.wp_api_base || `${cfg.domain || ''}/wp-json/wp/v2`;
+      document.getElementById('wpUser').value = cfg.publish?.wp_username || '';
+      document.getElementById('wpPass').value = cfg.publish?.wp_app_password || '';
+      document.getElementById('indexNowKey').value = cfg.indexing?.indexnow_key || '';
+      togglePublisherFields();
+    }
+
+    function resetSiteForm() {
+      lastAnalyzedBlock = null;
+      document.getElementById('siteFormTitle').textContent = '1. 站点配置（新增 / 点击右侧站点「编辑」修改）';
+      ['analyzeDomain','siteId','siteName','webhookUrl','webhookToken','wpApiBase','wpUser','wpPass','indexNowKey','brandVoice','seedKeywords'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('dailyLimit').value = 8;
+      document.getElementById('dripInterval').value = 90;
+      document.getElementById('siteLang').value = 'en';
+      document.getElementById('siteType').value = 'webhook';
+      document.getElementById('siteStyle').value = 'wp-theme';
+      togglePublisherFields();
+    }
+
+    async function editSite(siteId) {
+      try {
+        const res = await api(`/api/sites/${encodeURIComponent(siteId)}`);
+        fillSiteForm(siteId, res.config_block);
+        showToast(`✏️ 已加载 "${siteId}" 的完整配置，可直接调整每日上限、发布间隔后点击保存`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        showToast('加载站点失败: ' + err.message, true);
+      }
+    }
+
     async function analyzeSite() {
       const domain = document.getElementById('analyzeDomain').value.trim();
       if (!domain) return showToast('请先输入网站域名', true);
 
       const btn = document.getElementById('btnAnalyze');
       btn.disabled = true;
-      btn.textContent = '⏳ 正在分析首页与 Sitemap...';
+      btn.textContent = '⏳ 分析中...';
       try {
         const res = await api('/api/sites/analyze', {
           method: 'POST',
@@ -457,28 +681,8 @@
             import_existing_links: document.getElementById('importLinks').checked,
           }),
         });
-        const siteId = res.site_id;
-        const cfg = res.suggested_targets_entry[siteId];
-        lastAnalyzedBlock = cfg;
-
-        document.getElementById('siteId').value = siteId;
-        document.getElementById('siteName').value = cfg.name || '';
-        document.getElementById('siteType').value = cfg.type || 'webhook';
-        document.getElementById('siteStyle').value = cfg.style_profile || 'saas-dense';
-        document.getElementById('siteLang').value = cfg.language || 'en';
-        document.getElementById('brandVoice').value = cfg.brand_voice || '';
-        document.getElementById('seedKeywords').value = (cfg.auto_discovery?.seed_keywords || []).join('\n');
-        document.getElementById('dailyLimit').value = cfg.publish?.daily_limit || 8;
-        document.getElementById('dripInterval').value = cfg.publish?.drip_interval_minutes || 90;
-        document.getElementById('webhookUrl').value = cfg.publish?.webhook_url || `${cfg.domain}/api/v1/seo/ingest`;
-        document.getElementById('webhookToken').value = cfg.publish?.bearer_token || '';
-        document.getElementById('wpApiBase').value = cfg.publish?.wp_api_base || `${cfg.domain}/wp-json/wp/v2`;
-        document.getElementById('wpUser').value = cfg.publish?.wp_username || '';
-        document.getElementById('wpPass').value = cfg.publish?.wp_app_password || '';
-        document.getElementById('indexNowKey').value = cfg.indexing?.indexnow_key || '';
-        togglePublisherFields();
-
-        showToast(`✅ 分析完成！发现 ${res.discovered_existing_urls} 个页面，已导入 ${res.imported_internal_links} 条内链。确认后点击「保存站点」。`);
+        fillSiteForm(res.site_id, res.suggested_targets_entry[res.site_id]);
+        showToast(`✅ 分析完成！发现 ${res.discovered_existing_urls} 个页面，导入 ${res.imported_internal_links} 条内链。`);
       } catch (err) {
         showToast('分析失败: ' + err.message, true);
       } finally {
@@ -489,7 +693,7 @@
 
     async function saveSite() {
       const siteId = document.getElementById('siteId').value.trim();
-      const domain = (lastAnalyzedBlock?.domain || document.getElementById('analyzeDomain').value.trim()).replace(/\/+$/, '');
+      const domain = (document.getElementById('analyzeDomain').value.trim() || lastAnalyzedBlock?.domain || '').replace(/\/+$/, '');
       if (!siteId || !domain) return showToast('请填写站点 ID 和域名', true);
 
       const type = document.getElementById('siteType').value;
@@ -507,6 +711,7 @@
         style_profile: document.getElementById('siteStyle').value,
         brand_voice: document.getElementById('brandVoice').value.trim(),
         auto_discovery: {
+          ...(lastAnalyzedBlock?.auto_discovery || {}),
           enabled: true,
           seed_keywords: seeds,
           max_per_run: Math.min(5, dailyLimit),
@@ -515,7 +720,7 @@
         },
         indexing: {
           enabled: true,
-          indexnow_key: indexNowKey || lastAnalyzedBlock?.indexing?.indexnow_key || '',
+          indexnow_key: indexNowKey,
         },
         cta: lastAnalyzedBlock?.cta || {
           heading: `Explore ${siteId}`,
@@ -549,7 +754,7 @@
           method: 'POST',
           body: JSON.stringify({ site_id: siteId, config_block: configBlock }),
         });
-        showToast(`✅ 站点 "${siteId}" 已保存并立即生效！`);
+        showToast(`✅ 站点 "${siteId}" 配置已保存并立即生效（上限 ${dailyLimit} 篇/天，间隔 ${dripInterval} 分钟）`);
         await refreshAll();
         document.getElementById('taskSiteSelect').value = siteId;
       } catch (err) {
@@ -592,43 +797,196 @@
       }
     }
 
-    async function launchAutoDiscover() {
-      const siteId = document.getElementById('taskSiteSelect').value;
-      const limit = Number(document.getElementById('discoverLimit').value) || 5;
-      if (!siteId) return showToast('请先选择目标站点', true);
-
-      const btn = document.getElementById('btnLaunchDiscover');
-      btn.disabled = true;
-      btn.textContent = '⏳ 正在挖词...';
-      try {
-        const res = await api('/api/discover', {
-          method: 'POST',
-          body: JSON.stringify({
-            site_id: siteId,
-            limit,
-            immediate_publish: document.getElementById('taskSchedule').value === 'immediate',
-          }),
-        });
-        showToast(`✨ 挖掘 ${res.discovered} 个长尾词，成功入队 ${res.queued} 个（跳过重复 ${res.skipped} 个）`);
-        await refreshAll();
-      } catch (err) {
-        showToast('自动挖词失败: ' + err.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '✨ 自动挖长尾词并开始执行';
-      }
-    }
-
     async function publishNow(id) {
       try {
         await api(`/api/articles/${id}/publish-now`, { method: 'POST' });
-        showToast(`⚡ 已触发文章 #${id} 立即发布，请稍候刷新状态`);
+        showToast(`⚡ 已触发文章 #${id} 立即发布`);
         setTimeout(() => { loadStats(); loadArticles(); }, 2500);
       } catch (err) {
         showToast('触发发布失败: ' + err.message, true);
       }
     }
 
+    // --- Keyword Pool Functions ---
+    async function discoverIntoPool() {
+      const siteId = document.getElementById('poolSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const btn = document.getElementById('btnDiscoverPool');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在挖掘...';
+      try {
+        const res = await api('/api/discover/pool', {
+          method: 'POST',
+          body: JSON.stringify({
+            site_id: siteId,
+            seed_keyword: document.getElementById('poolSeedInput').value.trim() || undefined,
+            limit: Number(document.getElementById('poolLimit').value) || 15,
+          }),
+        });
+        showToast(`🔍 挖掘完成：共获取 ${res.discovered} 个词，存入词库 ${res.saved_to_pool} 个`);
+        await loadKeywordPool();
+      } catch (err) {
+        showToast('挖词失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 挖掘到词库';
+      }
+    }
+
+    async function loadKeywordPool() {
+      const siteId = document.getElementById('poolSiteSelect').value;
+      const q = siteId ? `?site_id=${encodeURIComponent(siteId)}` : '';
+      const data = await api(`/api/keyword-pool${q}`);
+      cachedPool = data.keywords || [];
+      const tbody = document.getElementById('poolBody');
+      if (!cachedPool.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--muted);text-align:center;">该站点词库为空，点击「🔍 挖掘到词库」获取关键词数据</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = cachedPool.map(k => `
+        <tr>
+          <td><input type="checkbox" class="pool-cb" value="${k.id}" ${k.status === 'new' ? '' : 'disabled'} /></td>
+          <td><strong>${k.site_id}</strong></td>
+          <td>${k.keyword}</td>
+          <td>${k.search_volume ? k.search_volume.toLocaleString() : '-'}</td>
+          <td>${k.keyword_difficulty || '-'}</td>
+          <td>${k.cpc ? '$' + Number(k.cpc).toFixed(2) : '-'}</td>
+          <td><span style="color:var(--muted)">${k.intent}</span></td>
+          <td>${k.status === 'queued' ? '<span class="badge badge-ok">已入队</span>' : '<span class="badge badge-run">待挑选</span>'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function togglePoolSelectAll(checked) {
+      document.querySelectorAll('.pool-cb:not(:disabled)').forEach(cb => { cb.checked = checked; });
+    }
+
+    function getSelectedPoolIds() {
+      return Array.from(document.querySelectorAll('.pool-cb:checked')).map(cb => Number(cb.value));
+    }
+
+    async function launchPoolIds(ids) {
+      if (!ids.length) return showToast('请先勾选至少一个关键词', true);
+      try {
+        const res = await api('/api/keyword-pool/launch', {
+          method: 'POST',
+          body: JSON.stringify({
+            ids,
+            publish_status: document.getElementById('poolPublishStatus').value,
+            immediate_publish: document.getElementById('poolSchedule').value === 'immediate',
+          }),
+        });
+        showToast(`🚀 已启动 ${res.queued_count} 个关键词（跳过重复 ${res.skipped_duplicates} 个）`);
+        await Promise.all([loadKeywordPool(), loadStats(), loadArticles()]);
+      } catch (err) {
+        showToast('启动失败: ' + err.message, true);
+      }
+    }
+
+    function launchSelectedPool() { launchPoolIds(getSelectedPoolIds()); }
+    function launchAllNewPool() {
+      const ids = cachedPool.filter(k => k.status === 'new').map(k => k.id);
+      launchPoolIds(ids);
+    }
+
+    async function deleteSelectedPool() {
+      const ids = Array.from(document.querySelectorAll('.pool-cb:checked')).map(cb => Number(cb.value));
+      if (!ids.length) return showToast('请先勾选要删除的关键词', true);
+      try {
+        await api('/api/keyword-pool', { method: 'DELETE', body: JSON.stringify({ ids }) });
+        showToast(`已删除 ${ids.length} 个词`);
+        await loadKeywordPool();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    // --- AI Image & Video Studio ---
+    async function loadMediaProviders() {
+      const data = await api('/api/media/providers');
+      document.getElementById('imgProvider').innerHTML = (data.image || []).map(p =>
+        `<option value="${p.id}">${p.configured ? '✅ ' : '⚪ '}${p.label}${p.configured ? '' : ' (需配 ' + p.envHint + ')'}</option>`
+      ).join('');
+      document.getElementById('vidProvider').innerHTML = (data.video || []).map(p =>
+        `<option value="${p.id}">${p.configured ? '✅ ' : '⚪ '}${p.label}${p.configured ? '' : ' (需配 ' + p.envHint + ')'}</option>`
+      ).join('');
+    }
+
+    async function generateImage() {
+      const prompt = document.getElementById('imgPrompt').value.trim();
+      if (!prompt) return showToast('请输入图片提示词', true);
+      const btn = document.getElementById('btnGenImg');
+      btn.disabled = true;
+      btn.textContent = '⏳ 生成中...';
+      try {
+        await api('/api/media/generate-image', {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: document.getElementById('imgProvider').value,
+            size: document.getElementById('imgSize').value,
+            prompt,
+          }),
+        });
+        showToast('✅ 图片生成完成！');
+        await loadMediaAssets();
+      } catch (err) {
+        showToast('生图失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🎨 生成图片';
+      }
+    }
+
+    async function generateVideo() {
+      const prompt = document.getElementById('vidPrompt').value.trim();
+      if (!prompt) return showToast('请输入视频提示词', true);
+      const btn = document.getElementById('btnGenVid');
+      btn.disabled = true;
+      btn.textContent = '⏳ 生成中...';
+      try {
+        await api('/api/media/generate-video', {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: document.getElementById('vidProvider').value,
+            duration: Number(document.getElementById('vidDuration').value) || 5,
+            aspect_ratio: document.getElementById('vidRatio').value,
+            prompt,
+          }),
+        });
+        showToast('✅ 视频任务已提交/生成完成！');
+        await loadMediaAssets();
+      } catch (err) {
+        showToast('视频生成失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🎬 生成视频';
+      }
+    }
+
+    async function loadMediaAssets() {
+      const data = await api('/api/media/assets?limit=24');
+      const el = document.getElementById('mediaGallery');
+      if (!data.assets?.length) {
+        el.innerHTML = `<div class="hint">暂无素材，在上方选择 API 即可生成图片或视频并直接预览</div>`;
+        return;
+      }
+      el.innerHTML = data.assets.map(a => `
+        <div class="media-card">
+          ${a.media_type === 'video'
+            ? (a.asset_url ? `<video src="${a.asset_url}" controls preload="metadata"></video>` : `<div style="height:180px;display:flex;align-items:center;justify-content:center;color:var(--muted);">处理中 (${a.external_job_id})</div>`)
+            : `<img src="${a.asset_url}" alt="Generated" loading="lazy" />`}
+          <div class="media-meta">
+            <div class="inline" style="justify-content:space-between;margin-bottom:4px;">
+              <span class="badge badge-run">${a.media_type.toUpperCase()} · ${a.provider}</span>
+              ${a.asset_url ? `<a href="${a.asset_url}" target="_blank">打开原链接</a>` : ''}
+            </div>
+            <div style="color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${a.prompt}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // --- Common Loaders ---
     async function triggerDailyReport() {
       try {
         const res = await api('/api/reports/daily', { method: 'POST' });
@@ -642,16 +1000,14 @@
       try {
         const a = await api(`/api/articles/${id}`);
         document.getElementById('modalTitle').textContent = a.generated_json?.title || a.keyword;
-        document.getElementById('modalBody').innerHTML = a.rendered_html || `<p>文章尚未生成完成，当前状态: <strong>${a.state}</strong></p>${a.error_message ? `<pre style="color:red;">${a.error_message}</pre>` : ''}`;
+        document.getElementById('modalBody').innerHTML = a.rendered_html || `<p>当前状态: <strong>${a.state}</strong></p>${a.error_message ? `<pre style="color:red;">${a.error_message}</pre>` : ''}`;
         document.getElementById('previewModal').style.display = 'flex';
       } catch (err) {
         showToast(err.message, true);
       }
     }
 
-    function closeModal() {
-      document.getElementById('previewModal').style.display = 'none';
-    }
+    function closeModal() { document.getElementById('previewModal').style.display = 'none'; }
 
     function renderStateBadge(state, errMsg) {
       if (state === 'published') return `<span class="badge badge-ok">已发布</span>`;
@@ -668,21 +1024,27 @@
       badge.textContent = data.mock_mode ? 'MOCK MODE' : 'LIVE MODE';
       badge.className = `badge ${data.mock_mode ? 'badge-mock' : 'badge-live'}`;
 
-      const listEl = document.getElementById('sitesList');
-      listEl.innerHTML = cachedSites.map(s => `
+      document.getElementById('sitesList').innerHTML = cachedSites.map(s => `
         <div class="site-chip">
           <strong>${s.id}</strong>
-          <span style="color:var(--muted)">(${s.type})</span>
+          <span style="color:var(--muted)">${s.daily_limit}篇/天 · ${s.drip_interval_minutes}分</span>
+          <button class="btn btn-ghost btn-sm" onclick="editSite('${s.id}')">✏️ 编辑</button>
           ${s.source === 'dashboard' ? `<button class="btn btn-danger btn-sm" onclick="deleteSite('${s.id}')">删</button>` : ''}
         </div>
       `).join('') || '<span class="hint">暂无站点</span>';
 
       const prevTask = document.getElementById('taskSiteSelect').value;
       const prevFilter = document.getElementById('filterSite').value;
-      document.getElementById('taskSiteSelect').innerHTML = cachedSites.map(s => `<option value="${s.id}">${s.name || s.id} (${s.domain})</option>`).join('');
+      const prevPool = document.getElementById('poolSiteSelect').value;
+
+      const opts = cachedSites.map(s => `<option value="${s.id}">${s.name || s.id} (${s.domain})</option>`).join('');
+      document.getElementById('taskSiteSelect').innerHTML = opts;
+      document.getElementById('poolSiteSelect').innerHTML = opts;
       document.getElementById('filterSite').innerHTML = `<option value="">全部站点</option>` + cachedSites.map(s => `<option value="${s.id}">${s.id}</option>`).join('');
+
       if (prevTask) document.getElementById('taskSiteSelect').value = prevTask;
       if (prevFilter) document.getElementById('filterSite').value = prevFilter;
+      if (prevPool) document.getElementById('poolSiteSelect').value = prevPool;
     }
 
     async function loadStats() {
@@ -700,7 +1062,7 @@
       const data = await api(`/api/articles${q}`);
       const tbody = document.getElementById('articlesBody');
       if (!data.articles?.length) {
-        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;">暂无任务，请在上方新建 SEO 发布任务</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;">暂无任务</td></tr>`;
         return;
       }
       tbody.innerHTML = data.articles.map(a => `
