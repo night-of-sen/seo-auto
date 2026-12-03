@@ -37,8 +37,16 @@ from .backlinks import (
     spy_competitor_backlinks,
     auto_hunt_broken_links,
 )
+from .autonomous import (
+    SiloMatchRequest,
+    SiloMatchResponse,
+    CommunityRadarRequest,
+    CommunityRadarResponse,
+    compute_silo_matches,
+    scan_community_radar,
+)
 
-app = FastAPI(title="SEO Auto Python Scraper", version="2.0.0")
+app = FastAPI(title="SEO Auto Python Scraper", version="2.1.0")
 
 
 @app.get("/health")
@@ -180,4 +188,18 @@ async def backlinks_auto_broken_hunt(req: AutoBrokenHuntRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Auto broken-link hunt failed: {type(exc).__name__}: {exc}")
+
+
+@app.post("/autonomous/silo-match", response_model=SiloMatchResponse)
+async def autonomous_silo_match(req: SiloMatchRequest):
+    return compute_silo_matches(req)
+
+
+@app.post("/autonomous/community-radar", response_model=CommunityRadarResponse)
+async def autonomous_community_radar(req: CommunityRadarRequest):
+    try:
+        return await scan_community_radar(req)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Community radar failed: {type(exc).__name__}: {exc}")
+
 

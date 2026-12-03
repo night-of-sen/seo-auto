@@ -104,6 +104,18 @@ export const config = {
     smtpPass: process.env.SMTP_PASS || '',
     smtpFrom: process.env.SMTP_FROM || '',
   },
+
+  autonomous: {
+    autoFissionOnPublish: (process.env.AUTO_FISSION_ON_PUBLISH ?? 'true').toLowerCase() === 'true',
+    autoSiloOnPublish: (process.env.AUTO_SILO_ON_PUBLISH ?? 'true').toLowerCase() === 'true',
+    communityRadarEnabled: (process.env.COMMUNITY_RADAR_ENABLED ?? 'true').toLowerCase() === 'true',
+    communityRadarSchedule: process.env.COMMUNITY_RADAR_CRON || '0 */6 * * *',
+    seoHealEnabled: (process.env.SEO_HEAL_ENABLED ?? 'false').toLowerCase() === 'true',
+    seoHealSchedule: process.env.SEO_HEAL_CRON || '0 4 * * 0',
+    linkedinAccessToken: process.env.LINKEDIN_ACCESS_TOKEN || '',
+    linkedinAuthorUrn: process.env.LINKEDIN_AUTHOR_URN || '',
+    socialWebhookUrl: process.env.SOCIAL_WEBHOOK_URL || '',
+  },
 };
 
 let dynamicSiteStore = null;

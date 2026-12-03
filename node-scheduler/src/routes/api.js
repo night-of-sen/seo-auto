@@ -10,6 +10,7 @@ import {
   generateAiVideo,
 } from '../media/generator.js';
 import { createBacklinksRouter } from './backlinksApi.js';
+import { createAutonomousRouter } from './autonomousApi.js';
 
 export function createApiRouter({ store, scrapeQueue, publishQueue }) {
   const router = express.Router();
@@ -515,6 +516,9 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
 
   // --- Backlink Engine & Toxic Disavow Endpoints ---
   router.use('/backlinks', createBacklinksRouter({ store, scrapeQueue }));
+
+  // --- Zero-Touch Autonomous Engine (Fission / Radar / Auto-Silo / Self-Healing) ---
+  router.use('/autonomous', createAutonomousRouter({ store }));
 
   return router;
 }

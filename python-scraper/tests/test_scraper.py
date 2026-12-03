@@ -135,3 +135,31 @@ def test_backlinks_competitor_spy_and_auto_hunt():
     assert hunt.json()["hits"][0]["contact_email"] != ""
 
 
+def test_autonomous_silo_and_community_radar():
+    silo = client.post(
+        "/autonomous/silo-match",
+        json={
+            "new_title": "Prefab Steel Warehouse Cost Guide 2026",
+            "new_keyword": "steel warehouse cost",
+            "new_excerpt": "Complete steel frame pricing per square meter",
+            "candidates": [
+                {"id": 1, "title": "Industrial Steel Building Construction", "keyword": "steel building", "url": "https://example.com/1"},
+                {"id": 2, "title": "Best Browser Racing Games", "keyword": "racing games", "url": "https://example.com/2"},
+            ],
+            "top_k": 3,
+        },
+    )
+    assert silo.status_code == 200
+    matches = silo.json()["matches"]
+    assert len(matches) == 1
+    assert matches[0]["id"] == 1
+
+    radar = client.post(
+        "/autonomous/community-radar",
+        json={"keywords": ["steel warehouse cost"], "limit_per_keyword": 3, "mock": True},
+    )
+    assert radar.status_code == 200
+    assert len(radar.json()["posts"]) >= 2
+
+
+

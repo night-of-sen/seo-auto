@@ -189,6 +189,51 @@ export function startCronJobs({ store, scrapeQueue }) {
     });
   }
 
+  if (config.autonomous.communityRadarEnabled && cron.validate(config.autonomous.communityRadarSchedule)) {
+    const radarTask = cron.schedule(
+      config.autonomous.communityRadarSchedule,
+      async () => {
+        logger.info('Cron triggered: zero-ban Reddit community radar');
+        try {
+          const { runCommunityRadarForSite } = await import('../autonomous/radar.js');
+          const targets = loadTargets();
+          for (const [siteId, site] of Object.entries(targets.sites || {})) {
+            await runCommunityRadarForSite({ store, site: { id: siteId, ...site } }).catch(() => {});
+          }
+        } catch (err) {
+          logger.error('Community radar cron error', { err: err.message });
+        }
+      },
+      { timezone: config.cron.timezone }
+    );
+    tasks.push(radarTask);
+    logger.info('Scheduled community radar cron', { schedule: config.autonomous.communityRadarSchedule });
+  }
+
+  if (config.autonomous.seoHealEnabled && cron.validate(config.autonomous.seoHealSchedule)) {
+    const healTask = cron.schedule(
+      config.autonomous.seoHealSchedule,
+      async () => {
+        logger.info('Cron triggered: weekly self-healing SEO refresh');
+        try {
+          const { healSingleArticle } = await import('../autonomous/healer.js');
+          const targets = loadTargets();
+          for (const [siteId, site] of Object.entries(targets.sites || {})) {
+            const oldest = store.listArticles({ siteId, state: 'published', limit: 50 }).slice(-1)[0];
+            if (oldest) {
+              await healSingleArticle({ store, site: { id: siteId, ...site }, articleId: oldest.id }).catch(() => {});
+            }
+          }
+        } catch (err) {
+          logger.error('Self-healing SEO cron error', { err: err.message });
+        }
+      },
+      { timezone: config.cron.timezone }
+    );
+    tasks.push(healTask);
+    logger.info('Scheduled self-healing SEO cron', { schedule: config.autonomous.seoHealSchedule });
+  }
+
   return {
     stop() {
       for (const t of tasks) t.stop();

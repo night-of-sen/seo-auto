@@ -273,6 +273,7 @@
       <button class="tab-btn" onclick="switchTab('pool', this)">🔍 关键词挖掘池（筛选 / 一键开跑）</button>
       <button class="tab-btn" onclick="switchTab('media', this)">🎨 AI 图片 &amp; 视频工作室</button>
       <button class="tab-btn" onclick="switchTab('backlinks', this)">🔗 外链引擎与毒性防护</button>
+      <button class="tab-btn" onclick="switchTab('autonomous', this)">🤖 自治中心（裂变 / 雷达 / 自愈）</button>
     </nav>
 
     <!-- ==================== TAB 1: SITES & PUBLISH ==================== -->
@@ -808,6 +809,104 @@
         </div>
       </section>
     </div>
+
+    <!-- ==================== TAB 5: ZERO-TOUCH AUTONOMOUS CENTER ==================== -->
+    <div id="tab-autonomous" class="tab-panel">
+      <section class="card">
+        <h2>
+          <span>🤖 零干预自治监控大屏</span>
+          <div class="inline">
+            <select id="autoSiteSelect" onchange="loadAutonomousAll()" style="width:auto;min-width:240px;"></select>
+            <button class="btn btn-ghost btn-sm" onclick="loadAutonomousAll()">↻ 刷新自治数据</button>
+          </div>
+        </h2>
+        <div class="kpis" style="margin-bottom:10px;">
+          <div class="kpi"><div class="kpi-label">社媒 1变N 裂变资产</div><div class="kpi-val" id="autoKpiFissions">0</div></div>
+          <div class="kpi"><div class="kpi-label">捕获高意图买方商机</div><div class="kpi-val" id="autoKpiLeads" style="color:var(--success)">0</div></div>
+          <div class="kpi"><div class="kpi-label">自动编织内链 (Silo)</div><div class="kpi-val" id="autoKpiSilo">0</div></div>
+          <div class="kpi"><div class="kpi-label">自愈翻新老文章</div><div class="kpi-val" id="autoKpiHealed">0</div></div>
+          <div class="kpi"><div class="kpi-label">存活白帽外链</div><div class="kpi-val" id="autoKpiBacklinks">0</div></div>
+        </div>
+        <div class="inline" id="autoSwitchesBar"></div>
+      </section>
+
+      <div class="grid-2">
+        <!-- Phase 2: Omni-Channel 1-to-N Social Fission -->
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>⚡ 1 变 N 社媒裂变工厂（X / LinkedIn / 30s 短视频脚本）</span></h2>
+          <label>选择已发布文章（发文时已自动裂变，也可手动对历史文章补生成）</label>
+          <div class="inline">
+            <select id="autoArticleSelect" style="flex:1;"></select>
+            <button id="btnGenFission" class="btn btn-primary" onclick="runManualFission()">⚡ 立即 1 变 3 裂变</button>
+          </div>
+          <div class="table-wrap" style="max-height:320px;overflow-y:auto;margin-top:12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>平台</th>
+                  <th>裂变内容预览</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="autoFissionsBody">
+                <tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无裂变资产</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Phase 1: Auto-Silo & Self-Healing SEO -->
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>🩹 自愈型 SEO &amp; 全站语义内链自动编织</span></h2>
+          <label>选择已发布文章执行「自动给老文章补内链」或「对照最新 Top3 竞品自愈翻新」</label>
+          <div class="inline" style="margin-bottom:10px;">
+            <select id="healArticleSelect" style="flex:1;"></select>
+            <button id="btnRunSilo" class="btn btn-ghost btn-sm" onclick="runManualSilo()">🕸 自动补内链</button>
+            <button id="btnRunHeal" class="btn btn-success btn-sm" onclick="runManualHeal()">🩹 自愈翻新</button>
+          </div>
+          <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>动作</th>
+                  <th>摘要</th>
+                  <th>时间</th>
+                </tr>
+              </thead>
+              <tbody id="autoHealLogsBody">
+                <tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无自愈与内链记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Phase 3: Zero-Ban High-Intent Community Radar -->
+      <section class="card" style="margin-top:18px;">
+        <h2>
+          <span>📡 零封号高意图社区雷达（Reddit 买方提问监控 → Telegram/飞书秒推）</span>
+          <div class="inline">
+            <input id="radarKwInput" placeholder="自定义监测词（逗号分隔，留空用站点种子词）" style="width:280px;" />
+            <button id="btnRunRadar" class="btn btn-primary btn-sm" onclick="runCommunityRadar()">📡 立即扫描买方提问</button>
+          </div>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>意向分</th>
+                <th>社区 / 买方原帖</th>
+                <th>DeepSeek 拟人回复草稿（零硬广）</th>
+                <th>状态 / 操作</th>
+              </tr>
+            </thead>
+            <tbody id="autoLeadsBody">
+              <tr><td colspan="4" style="color:var(--muted);text-align:center;">暂无高意图商机，系统每 6 小时自动巡检，也可点右上角立即扫描</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- HTML Preview Modal -->
@@ -836,6 +935,7 @@
       if (name === 'pool') loadKeywordPool();
       if (name === 'media') { loadMediaProviders(); loadMediaAssets(); }
       if (name === 'backlinks') loadAllBacklinkViews();
+      if (name === 'autonomous') loadAutonomousAll();
     }
 
     function showToast(msg, isError = false) {
@@ -1281,17 +1381,188 @@
       const prevFilter = document.getElementById('filterSite').value;
       const prevPool = document.getElementById('poolSiteSelect').value;
       const prevBl = document.getElementById('blSiteSelect').value;
+      const prevAuto = document.getElementById('autoSiteSelect').value;
 
       const opts = cachedSites.map(s => `<option value="${s.id}">${s.name || s.id} (${s.domain})</option>`).join('');
       document.getElementById('taskSiteSelect').innerHTML = opts;
       document.getElementById('poolSiteSelect').innerHTML = opts;
       document.getElementById('blSiteSelect').innerHTML = opts;
+      document.getElementById('autoSiteSelect').innerHTML = opts;
       document.getElementById('filterSite').innerHTML = `<option value="">全部站点</option>` + cachedSites.map(s => `<option value="${s.id}">${s.id}</option>`).join('');
 
       if (prevTask) document.getElementById('taskSiteSelect').value = prevTask;
       if (prevFilter) document.getElementById('filterSite').value = prevFilter;
       if (prevPool) document.getElementById('poolSiteSelect').value = prevPool;
       if (prevBl) document.getElementById('blSiteSelect').value = prevBl;
+      if (prevAuto) document.getElementById('autoSiteSelect').value = prevAuto;
+    }
+
+    // --- Tab 5: Zero-Touch Autonomous Center Functions ---
+    let cachedFissions = [];
+    let cachedLeads = [];
+
+    function copyRawText(text) {
+      navigator.clipboard?.writeText(text).then(() => showToast('📋 已复制到剪贴板！'));
+    }
+
+    async function loadAutonomousAll() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return;
+      try {
+        const [ov, fis, leads, logs, arts] = await Promise.all([
+          api('/api/autonomous/overview'),
+          api(`/api/autonomous/fissions?site_id=${encodeURIComponent(siteId)}`),
+          api(`/api/autonomous/leads?site_id=${encodeURIComponent(siteId)}`),
+          api(`/api/autonomous/heal-logs?site_id=${encodeURIComponent(siteId)}`),
+          api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
+        ]);
+
+        const k = ov.kpis || {};
+        document.getElementById('autoKpiFissions').textContent = k.totalFissions || 0;
+        document.getElementById('autoKpiLeads').textContent = k.totalLeads || 0;
+        document.getElementById('autoKpiSilo').textContent = k.totalSilo || 0;
+        document.getElementById('autoKpiHealed').textContent = k.totalHealed || 0;
+        document.getElementById('autoKpiBacklinks').textContent = k.totalBacklinks || 0;
+
+        const sw = ov.switches || {};
+        document.getElementById('autoSwitchesBar').innerHTML = [
+          ['发文自动发外链', sw.auto_syndicate],
+          ['发文自动 1变3 裂变', sw.auto_fission],
+          ['发文自动编织内链', sw.auto_silo],
+          ['6h Reddit 买方雷达', sw.community_radar],
+          ['每周自愈翻新', sw.seo_heal],
+        ].map(([label, on]) => `<span class="badge ${on ? 'badge-ok' : 'badge-mock'}">${on ? '✅' : '⚪'} ${label}</span>`).join('');
+
+        const artOpts = (arts.articles || []).map(a => `<option value="${a.id}">#${a.id} ${a.keyword}</option>`).join('') || '<option value="">暂无已发布文章</option>';
+        document.getElementById('autoArticleSelect').innerHTML = artOpts;
+        document.getElementById('healArticleSelect').innerHTML = artOpts;
+
+        cachedFissions = fis.fissions || [];
+        const fb = document.getElementById('autoFissionsBody');
+        fb.innerHTML = cachedFissions.length
+          ? cachedFissions.map((f, i) => `
+            <tr>
+              <td><span class="badge badge-run">${f.platform}</span><div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">${f.status}</div></td>
+              <td><div style="font-size:0.78rem;white-space:pre-wrap;max-height:110px;overflow-y:auto;">${(f.content || '').replace(/</g, '&lt;')}</div></td>
+              <td><button class="btn btn-ghost btn-sm" onclick="copyRawText(cachedFissions[${i}].content)">📋 复制</button></td>
+            </tr>`).join('')
+          : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无裂变资产，发文时自动生成或点上方「⚡ 立即 1 变 3 裂变」</td></tr>`;
+
+        const hb = document.getElementById('autoHealLogsBody');
+        hb.innerHTML = (logs.logs || []).length
+          ? logs.logs.map(l => `
+            <tr>
+              <td><span class="badge ${l.action_type === 'gsc_heal' ? 'badge-ok' : 'badge-run'}">${l.action_type === 'gsc_heal' ? '自愈翻新' : '自动内链'}</span></td>
+              <td style="font-size:0.78rem;">${l.summary}</td>
+              <td style="font-size:0.72rem;color:var(--muted);">${(l.created_at || '').slice(0, 16)}</td>
+            </tr>`).join('')
+          : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无记录</td></tr>`;
+
+        cachedLeads = leads.leads || [];
+        const lb = document.getElementById('autoLeadsBody');
+        lb.innerHTML = cachedLeads.length
+          ? cachedLeads.map((ld, i) => `
+            <tr>
+              <td><span class="badge ${ld.intent_score >= 80 ? 'badge-ok' : 'badge-run'}">${ld.intent_score} 分</span></td>
+              <td>
+                <div style="font-size:0.74rem;color:var(--muted);">${ld.subreddit || ld.platform}</div>
+                <a href="${ld.post_url}" target="_blank"><strong>${ld.title}</strong></a>
+              </td>
+              <td><div style="font-size:0.78rem;white-space:pre-wrap;max-height:100px;overflow-y:auto;">${(ld.suggested_reply || '').replace(/</g, '&lt;')}</div></td>
+              <td>
+                <div class="inline">
+                  <button class="btn btn-primary btn-sm" onclick="copyRawText(cachedLeads[${i}].suggested_reply)">📋 复制回复</button>
+                  <button class="btn btn-ghost btn-sm" onclick="markLeadStatus(${ld.id}, 'replied')">${ld.status === 'replied' ? '✅ 已回' : '标记已回'}</button>
+                </div>
+              </td>
+            </tr>`).join('')
+          : `<tr><td colspan="4" style="color:var(--muted);text-align:center;">暂无高意图买方提问，点击右上角「📡 立即扫描买方提问」</td></tr>`;
+      } catch (err) {
+        showToast('加载自治数据失败: ' + err.message, true);
+      }
+    }
+
+    async function runManualFission() {
+      const articleId = document.getElementById('autoArticleSelect').value;
+      if (!articleId) return showToast('请先选择一篇已发布文章', true);
+      const btn = document.getElementById('btnGenFission');
+      btn.disabled = true;
+      btn.textContent = '⏳ 裂变中...';
+      try {
+        const res = await api('/api/autonomous/fissions/generate', {
+          method: 'POST',
+          body: JSON.stringify({ article_id: Number(articleId) }),
+        });
+        showToast(`⚡ 成功裂变生成 ${res.count} 份跨平台社媒资产（X / LinkedIn / 短视频脚本）！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('裂变失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ 立即 1 变 3 裂变';
+      }
+    }
+
+    async function runManualSilo() {
+      const articleId = document.getElementById('healArticleSelect').value;
+      if (!articleId) return showToast('请先选择一篇已发布文章', true);
+      const btn = document.getElementById('btnRunSilo');
+      btn.disabled = true;
+      btn.textContent = '⏳ 匹配中...';
+      try {
+        const res = await api(`/api/autonomous/silo/${articleId}`, { method: 'POST' });
+        showToast(`🕸 自动内链完成：已向 ${res.updated} 篇语义最相关的老文章注入上下文内链！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('自动补内链失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🕸 自动补内链';
+      }
+    }
+
+    async function runManualHeal() {
+      const articleId = document.getElementById('healArticleSelect').value;
+      if (!articleId) return showToast('请先选择一篇已发布文章', true);
+      const btn = document.getElementById('btnRunHeal');
+      btn.disabled = true;
+      btn.textContent = '⏳ 抓竞品+翻新中...';
+      try {
+        const res = await api(`/api/autonomous/heal/${articleId}`, { method: 'POST' });
+        showToast(`🩹 自愈翻新完成并覆写发布！${res.summary}`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('自愈翻新失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🩹 自愈翻新';
+      }
+    }
+
+    async function runCommunityRadar() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      const kw = document.getElementById('radarKwInput').value.trim();
+      const btn = document.getElementById('btnRunRadar');
+      btn.disabled = true;
+      btn.textContent = '⏳ 雷达扫描中...';
+      try {
+        const res = await api('/api/autonomous/radar/scan', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, keyword: kw || undefined }),
+        });
+        showToast(`📡 扫描完成：检查 ${res.scanned} 条社区帖，捕获 ${res.new_high_intent_leads} 条高意图商机！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('雷达扫描失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '📡 立即扫描买方提问';
+      }
+    }
+
+    async function markLeadStatus(id, status) {
+      await api(`/api/autonomous/leads/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await loadAutonomousAll();
     }
 
     // --- Backlink Engine & Toxic Disavow Functions ---

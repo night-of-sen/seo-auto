@@ -174,6 +174,48 @@ export function createDatabase(dbPath) {
       status TEXT DEFAULT 'draft',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS social_fissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      article_id INTEGER,
+      platform TEXT NOT NULL,
+      title TEXT DEFAULT '',
+      content TEXT NOT NULL,
+      target_url TEXT DEFAULT '',
+      status TEXT DEFAULT 'draft',
+      published_url TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_fissions_site ON social_fissions(site_id, platform);
+
+    CREATE TABLE IF NOT EXISTS community_leads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      platform TEXT DEFAULT 'reddit',
+      post_url TEXT NOT NULL,
+      title TEXT NOT NULL,
+      snippet TEXT DEFAULT '',
+      subreddit TEXT DEFAULT '',
+      intent_score INTEGER DEFAULT 0,
+      suggested_reply TEXT DEFAULT '',
+      status TEXT DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, post_url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_leads_site_score ON community_leads(site_id, intent_score);
+
+    CREATE TABLE IF NOT EXISTS seo_heal_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      article_id INTEGER,
+      action_type TEXT NOT NULL,
+      target_url TEXT DEFAULT '',
+      summary TEXT DEFAULT '',
+      status TEXT DEFAULT 'done',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_heal_logs_site ON seo_heal_logs(site_id, action_type);
   `);
 
   const insertStmt = db.prepare(`
@@ -674,6 +716,86 @@ export function createDatabase(dbPath) {
       vals.push(id);
       db.prepare(`UPDATE toxic_links SET ${fields.join(', ')} WHERE id = ?`).run(...vals);
       return db.prepare(`SELECT * FROM toxic_links WHERE id = ?`).get(id);
+    },
+
+    // --- Autonomous Engine: Social Fissions, Community Radar & Self-Healing SEO ---
+    createSocialFission({ siteId, articleId = null, platform, title = '', content, targetUrl = '', status = 'draft', publishedUrl = '' }) {
+      const info = db
+        .prepare(
+          `INSERT INTO social_fissions (site_id, article_id, platform, title, content, target_url, status, published_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(siteId, articleId, platform, title, content, targetUrl, status, publishedUrl);
+      return db.prepare(`SELECT * FROM social_fissions WHERE id = ?`).get(Number(info.lastInsertRowid));
+    },
+
+    listSocialFissions({ siteId, platform, limit = 60 } = {}) {
+      const where = [];
+      const params = [];
+      if (siteId) { where.push('site_id = ?'); params.push(siteId); }
+      if (platform) { where.push('platform = ?'); params.push(platform); }
+      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      return db.prepare(`SELECT * FROM social_fissions ${clause} ORDER BY id DESC LIMIT ?`).all(...params, limit);
+    },
+
+    upsertCommunityLead({ siteId, platform = 'reddit', postUrl, title, snippet = '', subreddit = '', intentScore = 0, suggestedReply = '', status = 'new' }) {
+      const existing = db.prepare(`SELECT id FROM community_leads WHERE site_id = ? AND post_url = ?`).get(siteId, postUrl);
+      if (existing) {
+        return { created: false, lead: db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(existing.id) };
+      }
+      const info = db
+        .prepare(
+          `INSERT INTO community_leads (site_id, platform, post_url, title, snippet, subreddit, intent_score, suggested_reply, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(siteId, platform, postUrl, title, snippet, subreddit, intentScore, suggestedReply, status);
+      return {
+        created: true,
+        lead: db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(Number(info.lastInsertRowid)),
+      };
+    },
+
+    listCommunityLeads({ siteId, limit = 60 } = {}) {
+      if (siteId) {
+        return db
+          .prepare(`SELECT * FROM community_leads WHERE site_id = ? ORDER BY intent_score DESC, id DESC LIMIT ?`)
+          .all(siteId, limit);
+      }
+      return db
+        .prepare(`SELECT * FROM community_leads ORDER BY intent_score DESC, id DESC LIMIT ?`)
+        .all(limit);
+    },
+
+    updateCommunityLeadStatus(id, status) {
+      db.prepare(`UPDATE community_leads SET status = ? WHERE id = ?`).run(status, id);
+      return db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(id);
+    },
+
+    createHealLog({ siteId, articleId = null, actionType, targetUrl = '', summary = '', status = 'done' }) {
+      const info = db
+        .prepare(
+          `INSERT INTO seo_heal_logs (site_id, article_id, action_type, target_url, summary, status)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .run(siteId, articleId, actionType, targetUrl, summary, status);
+      return db.prepare(`SELECT * FROM seo_heal_logs WHERE id = ?`).get(Number(info.lastInsertRowid));
+    },
+
+    listHealLogs({ siteId, limit = 60 } = {}) {
+      if (siteId) {
+        return db.prepare(`SELECT * FROM seo_heal_logs WHERE site_id = ? ORDER BY id DESC LIMIT ?`).all(siteId, limit);
+      }
+      return db.prepare(`SELECT * FROM seo_heal_logs ORDER BY id DESC LIMIT ?`).all(limit);
+    },
+
+    getAutonomousOverview() {
+      const totalFissions = db.prepare(`SELECT COUNT(*) AS c FROM social_fissions`).get()?.c || 0;
+      const totalLeads = db.prepare(`SELECT COUNT(*) AS c FROM community_leads`).get()?.c || 0;
+      const totalSilo = db.prepare(`SELECT COUNT(*) AS c FROM seo_heal_logs WHERE action_type = 'auto_silo'`).get()?.c || 0;
+      const totalHealed = db.prepare(`SELECT COUNT(*) AS c FROM seo_heal_logs WHERE action_type = 'gsc_heal'`).get()?.c || 0;
+      const totalBacklinks = db.prepare(`SELECT COUNT(*) AS c FROM backlink_assets WHERE is_live = 1`).get()?.c || 0;
+      const toxicBlocked = db.prepare(`SELECT COUNT(*) AS c FROM toxic_links WHERE disavow_selected = 1`).get()?.c || 0;
+      return { totalFissions, totalLeads, totalSilo, totalHealed, totalBacklinks, toxicBlocked };
     },
 
     close() {

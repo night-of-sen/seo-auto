@@ -1,0 +1,113 @@
+import axios from 'axios';
+import OpenAI from 'openai';
+import { config } from '../config.js';
+import { sendNotification } from '../notify/notifier.js';
+
+async function evaluateAndDraftReply({ site, post }) {
+  if (config.mockMode || !config.llm.apiKey) {
+    return {
+      intent_score: 86,
+      suggested_reply: `Great question! When evaluating this in 2026, focus on transparent specs, total landed cost, and verified case studies rather than just headline pricing.\n\nWe actually put together an open technical breakdown on this exact topic at ${site.name} (${site.domain}) — happy to share specific numbers if you share your project scope!`,
+    };
+  }
+
+  const client = new OpenAI({ apiKey: config.llm.apiKey, baseURL: config.llm.baseUrl });
+  const completion = await client.chat.completions.create({
+    model: config.llm.model,
+    temperature: 0.45,
+    max_tokens: 600,
+    response_format: { type: 'json_object' },
+    messages: [
+      {
+        role: 'system',
+        content: `You are an expert community advisor representing "${site.name}" (${site.domain}).
+Evaluate a Reddit post for genuine buyer/user intent (0-100):
+- 80-100: Actively asking for recommendations, quotes, tools, or solutions matching our niche.
+- 40-79: General discussion where helpful advice fits.
+- 0-39: Off-topic, meme, rant, or spam.
+If score >= 60, write a genuinely helpful, human-sounding, non-spammy 70-120 word reply answering their question first, with a subtle, transparent mention of ${site.name} (${site.domain}) at the end.
+Return ONLY raw JSON: { "intent_score": 85, "suggested_reply": "..." }`,
+      },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          subreddit: post.subreddit,
+          title: post.title,
+          snippet: post.snippet,
+          our_brand: site.name,
+          our_domain: site.domain,
+        }),
+      },
+    ],
+  });
+
+  const raw = (completion.choices?.[0]?.message?.content || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '');
+  const parsed = JSON.parse(raw);
+  return {
+    intent_score: Math.min(100, Math.max(0, Number(parsed.intent_score) || 0)),
+    suggested_reply: String(parsed.suggested_reply || ''),
+  };
+}
+
+/**
+ * Phase 3: Zero-Ban High-Intent Community Radar
+ * Scans Reddit public JSON for buyer questions, scores intent with DeepSeek,
+ * saves high-intent leads, and pushes instant ready-to-paste alerts to Telegram/Feishu.
+ */
+export async function runCommunityRadarForSite({ store, site, keywords = [], minIntentScore = 65 }) {
+  const kws = keywords.length
+    ? keywords
+    : (site.auto_discovery?.seed_keywords || [site.name || site.id]).slice(0, 3);
+
+  const resp = await axios.post(
+    `${config.scraperUrl}/autonomous/community-radar`,
+    {
+      keywords: kws,
+      limit_per_keyword: 6,
+      mock: config.mockMode,
+    },
+    { timeout: 35_000 }
+  );
+
+  const posts = resp.data?.posts || [];
+  const savedLeads = [];
+
+  for (const post of posts.slice(0, 8)) {
+    try {
+      const evalRes = await evaluateAndDraftReply({ site, post });
+      if (evalRes.intent_score < minIntentScore) continue;
+
+      const { created, lead } = store.upsertCommunityLead({
+        siteId: site.id,
+        platform: post.platform || 'reddit',
+        postUrl: post.post_url,
+        title: post.title,
+        snippet: post.snippet,
+        subreddit: post.subreddit,
+        intentScore: evalRes.intent_score,
+        suggestedReply: evalRes.suggested_reply,
+        status: 'new',
+      });
+
+      if (created) {
+        savedLeads.push(lead);
+        await sendNotification({
+          title: `📡 [高意图商机 ${evalRes.intent_score}分] ${site.id} · ${post.subreddit || 'Reddit'}`,
+          body: `原帖：${post.title}\n直达：${post.post_url}\n\n💬 已写好拟人回复（直接复制发帖）：\n${evalRes.suggested_reply}`,
+        }).catch(() => {});
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return {
+    site_id: site.id,
+    scanned: posts.length,
+    new_high_intent_leads: savedLeads.length,
+    leads: savedLeads,
+  };
+}
