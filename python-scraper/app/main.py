@@ -83,7 +83,7 @@ async def discover_keywords(req: DiscoverRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Keyword discovery failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Keyword discovery failed: {type(exc).__name__}: {exc}")
 
 
 @app.post("/analyze-site", response_model=SiteAnalyzeResponse)
@@ -97,4 +97,4 @@ async def analyze_site(req: SiteAnalyzeRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Site analysis failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Site analysis failed: {type(exc).__name__}: {exc}")

@@ -31,20 +31,30 @@ export async function runAutoDiscoveryForSite({
   for (const seed of seeds) {
     if (queued >= maxToQueue) break;
 
-    const resp = await axios.post(
-      `${config.scraperUrl}/discover`,
-      {
-        seed_keyword: seed,
-        language_code: site.language || 'en',
-        limit: Math.min(30, maxToQueue * 2),
-        max_difficulty: disc.max_difficulty ?? 40,
-        min_search_volume: disc.min_search_volume ?? 50,
-        mock: config.mockMode,
-      },
-      { timeout: 35_000 }
-    );
+    let ideas = [];
+    try {
+      const resp = await axios.post(
+        `${config.scraperUrl}/discover`,
+        {
+          seed_keyword: seed,
+          language_code: site.language || 'en',
+          limit: Math.min(30, maxToQueue * 2),
+          max_difficulty: disc.max_difficulty ?? 40,
+          min_search_volume: disc.min_search_volume ?? 50,
+          mock: config.mockMode,
+        },
+        { timeout: 55_000 }
+      );
+      ideas = resp.data?.ideas || [];
+    } catch (err) {
+      logger.warn('Keyword discovery failed for seed, continuing to next seed', {
+        siteId,
+        seed,
+        err: err.response?.data?.detail || err.message,
+      });
+      continue;
+    }
 
-    const ideas = resp.data?.ideas || [];
     discovered += ideas.length;
 
     for (const idea of ideas) {

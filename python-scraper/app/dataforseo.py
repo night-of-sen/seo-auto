@@ -157,13 +157,14 @@ async def fetch_live_serp(
                     if isinstance(rel, str) and rel not in related_searches:
                         related_searches.append(rel)
 
-        top_organic = organic_items[:max_competitors]
+        top_organic = organic_items[:max_competitors] if max_competitors > 0 else []
 
         # Concurrently fetch top competitor HTML outlines (bounded by max_competitors)
-        outline_tasks = [
-            fetch_competitor_outline(client, item["url"]) for item in top_organic
-        ]
-        outlines = await asyncio.gather(*outline_tasks)
+        outlines = (
+            await asyncio.gather(*[fetch_competitor_outline(client, item["url"]) for item in top_organic])
+            if top_organic
+            else []
+        )
 
         competitors: List[CompetitorOutline] = []
         for idx, (item, outline) in enumerate(zip(top_organic, outlines), start=1):
@@ -231,6 +232,23 @@ def build_mock_discover(
     )
 
 
+async def _fetch_google_suggest(seed_keyword: str, language_code: str, limit: int) -> List[str]:
+    """Ultra-fast (~200ms) free Google Autocomplete fallback for real long-tail queries."""
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                "https://suggestqueries.google.com/complete/search",
+                params={"client": "firefox", "hl": language_code or "en", "q": seed_keyword},
+                headers={"User-Agent": settings.user_agent},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            suggestions = data[1] if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list) else []
+            return [s.strip() for s in suggestions if isinstance(s, str) and s.strip().lower() != seed_keyword.strip().lower()][:limit]
+    except Exception:
+        return []
+
+
 async def fetch_live_discover(
     seed_keyword: str,
     location_code: int,
@@ -239,7 +257,7 @@ async def fetch_live_discover(
     max_difficulty: int,
     min_search_volume: int,
 ) -> DiscoverResponse:
-    """Query DataForSEO Labs keyword_suggestions/live; auto-fallback to SERP related_searches + PAA."""
+    """3-tier resilient keyword discovery: DataForSEO Labs -> DataForSEO SERP -> Google Suggest."""
     if not settings.dataforseo_login or not settings.dataforseo_password:
         raise ValueError(
             "DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD must be set when MOCK_MODE=false"
@@ -255,8 +273,9 @@ async def fetch_live_discover(
         }
     ]
 
+    # Tier 1: DataForSEO Labs keyword_suggestions (fast 15s timeout)
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 DATAFORSEO_DISCOVER_ENDPOINT,
                 json=payload,
@@ -311,17 +330,28 @@ async def fetch_live_discover(
                     cost_usd=cost_usd,
                 )
     except Exception:
-        # Fallback below to standard SERP API (related_searches + PAA)
         pass
 
-    # Fallback: extract long-tail keywords from live Google SERP (related_searches + PAA)
-    serp = await fetch_live_serp(
-        keyword=seed_keyword,
-        location_code=location_code,
-        language_code=language_code,
-        max_competitors=1,
-    )
-    fallback_candidates = list(dict.fromkeys(serp.related_searches + serp.people_also_ask))
+    # Tier 2: DataForSEO SERP related_searches + PAA (no competitor HTML download)
+    serp_candidates: List[str] = []
+    serp_cost = 0.0
+    try:
+        serp = await fetch_live_serp(
+            keyword=seed_keyword,
+            location_code=location_code,
+            language_code=language_code,
+            max_competitors=0,
+        )
+        serp_cost = serp.cost_usd
+        serp_candidates = list(dict.fromkeys(serp.related_searches + serp.people_also_ask))
+    except Exception:
+        pass
+
+    # Tier 3: Free Google Suggest Autocomplete fallback if needed
+    if len(serp_candidates) < limit:
+        suggest_kws = await _fetch_google_suggest(seed_keyword, language_code, limit)
+        serp_candidates = list(dict.fromkeys(serp_candidates + suggest_kws))
+
     fallback_ideas = [
         KeywordIdea(
             keyword=kw,
@@ -330,11 +360,11 @@ async def fetch_live_discover(
             cpc=0.0,
             intent="informational",
         )
-        for kw in fallback_candidates[:limit]
+        for kw in serp_candidates[:limit]
     ]
     return DiscoverResponse(
         seed_keyword=seed_keyword,
         mock_mode=False,
         ideas=fallback_ideas,
-        cost_usd=serp.cost_usd,
+        cost_usd=serp_cost,
     )
