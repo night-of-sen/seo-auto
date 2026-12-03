@@ -61,7 +61,7 @@ export function createAutonomousRouter({ store }) {
 
   router.post('/radar/scan', async (req, res) => {
     try {
-      const { site_id, keyword, min_intent_score = 65 } = req.body || {};
+      const { site_id, keyword, min_intent_score = 50 } = req.body || {};
       if (!site_id) return res.status(400).json({ error: 'site_id is required' });
       const site = getSiteConfig(site_id);
       const keywords = keyword ? String(keyword).split(',').map((s) => s.trim()).filter(Boolean) : [];
@@ -69,7 +69,7 @@ export function createAutonomousRouter({ store }) {
         store,
         site,
         keywords,
-        minIntentScore: Number(min_intent_score) || 65,
+        minIntentScore: Number(min_intent_score) || 50,
       });
       res.json(result);
     } catch (err) {

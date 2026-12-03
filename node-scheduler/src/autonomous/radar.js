@@ -57,7 +57,7 @@ Return ONLY raw JSON: { "intent_score": 85, "suggested_reply": "..." }`,
  * Scans Reddit public JSON for buyer questions, scores intent with DeepSeek,
  * saves high-intent leads, and pushes instant ready-to-paste alerts to Telegram/Feishu.
  */
-export async function runCommunityRadarForSite({ store, site, keywords = [], minIntentScore = 65 }) {
+export async function runCommunityRadarForSite({ store, site, keywords = [], minIntentScore = 50 }) {
   const kws = keywords.length
     ? keywords
     : (site.auto_discovery?.seed_keywords || [site.name || site.id]).slice(0, 3);

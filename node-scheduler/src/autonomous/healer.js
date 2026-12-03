@@ -47,13 +47,18 @@ export async function runAutoSiloForArticle({ store, site, newArticleId, newArti
 
   const matches = resp.data?.matches || [];
   let updated = 0;
+  let alreadyLinked = 0;
+  const errors = [];
 
   for (const m of matches) {
     try {
       const oldRow = store.getArticleById(m.id);
       if (!oldRow || !oldRow.generated_json) continue;
       const oldGen = JSON.parse(oldRow.generated_json);
-      if ((oldGen.content_html || '').includes(publishedUrl)) continue;
+      if ((oldGen.content_html || '').includes(publishedUrl)) {
+        alreadyLinked += 1;
+        continue;
+      }
 
       const linkSnippet = `\n<p><strong>Related Guide:</strong> For deeper 2026 benchmarks and specifications, see our updated breakdown on <a href="${publishedUrl}">${m.suggested_anchor || newArticle.title}</a>.</p>`;
       oldGen.content_html = `${oldGen.content_html || ''}${linkSnippet}`;
@@ -72,21 +77,23 @@ export async function runAutoSiloForArticle({ store, site, newArticleId, newArti
         rendered_html: freshHtml,
       });
 
+      const simLabel = m.score > 0.05 ? `相似度 ${m.score}` : '同站最新关联';
       store.createHealLog({
         siteId: site.id,
         articleId: oldRow.id,
         actionType: 'auto_silo',
         targetUrl: oldRow.published_url || '',
-        summary: `自动向老文章 #${oldRow.id} 注入内链 → "${m.suggested_anchor}" (相似度 ${m.score})`,
+        summary: `自动向老文章 #${oldRow.id} 注入内链 → "${m.suggested_anchor}" (${simLabel})`,
         status: 'done',
       });
       updated += 1;
     } catch (err) {
+      errors.push(`#${m.id}: ${err.message}`);
       logger.warn('Auto-Silo update failed for older article', { oldId: m.id, err: err.message });
     }
   }
 
-  return { updated, matches };
+  return { updated, candidates_count: candidates.length, already_linked: alreadyLinked, errors, matches };
 }
 
 /**

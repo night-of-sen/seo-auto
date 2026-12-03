@@ -87,22 +87,22 @@ def compute_silo_matches(req: SiloMatchRequest) -> SiloMatchResponse:
 
     for idx, c in enumerate(req.candidates):
         sim = _cosine(q_vec, _tfidf_vec(docs[idx + 1]))
-        if sim > 0.05:
-            scored.append(
-                SiloMatchItem(
-                    id=c.id,
-                    title=c.title,
-                    url=c.url,
-                    score=round(sim, 4),
-                    suggested_anchor=anchor,
-                )
+        scored.append(
+            SiloMatchItem(
+                id=c.id,
+                title=c.title,
+                url=c.url,
+                score=round(sim, 4),
+                suggested_anchor=anchor,
             )
+        )
 
     scored.sort(key=lambda x: x.score, reverse=True)
+    # Keep top_k even if literal TF-IDF overlap is 0 (e.g. synonyms like GEO vs AI visibility on same site)
     return SiloMatchResponse(matches=scored[: req.top_k])
 
 
-# --- 2. Zero-Browser Reddit Community Radar ---
+# --- 2. Zero-Browser 3-Tier Community Radar (DataForSEO Reddit/Quora + HackerNews Algolia + Reddit JSON) ---
 class CommunityRadarRequest(BaseModel):
     keywords: List[str] = Field(..., min_length=1)
     limit_per_keyword: int = Field(default=6, ge=1, le=15)
@@ -124,7 +124,7 @@ class CommunityRadarResponse(BaseModel):
 
 
 async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResponse:
-    """Fetch recent Reddit questions via lightweight public JSON endpoint (zero browser, zero login)."""
+    """Fetch recent Reddit / Quora / HackerNews buyer questions reliably from any VPS IP."""
     use_mock = settings.mock_mode if req.mock is None else req.mock
     if use_mock:
         kw = req.keywords[0]
@@ -153,54 +153,132 @@ async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResp
 
     posts: List[CommunityPost] = []
     seen_urls = set()
-    headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; SEOMatrixRadar/2.0; +https://github.com/night-of-sen/seo-auto)",
-        "Accept": "application/json",
-    }
 
-    async with httpx.AsyncClient(timeout=12.0) as client:
-        for kw in req.keywords[:4]:
-            try:
-                resp = await client.get(
-                    "https://www.reddit.com/search.json",
-                    params={
-                        "q": kw,
-                        "sort": "new",
-                        "t": "week",
-                        "limit": req.limit_per_keyword,
-                    },
-                    headers=headers,
-                    follow_redirects=True,
-                )
-                if resp.status_code != 200:
-                    continue
-                data = resp.json()
-                children = (data.get("data") or {}).get("children") or []
-                for child in children:
-                    d = child.get("data") or {}
-                    permalink = d.get("permalink") or ""
-                    if not permalink:
-                        continue
-                    url = f"https://www.reddit.com{permalink}"
-                    if url in seen_urls:
-                        continue
-                    seen_urls.add(url)
-                    title = (d.get("title") or "").strip()
-                    selftext = re.sub(r"\s+", " ", (d.get("selftext") or "")).strip()[:450]
-                    if not title:
-                        continue
-                    posts.append(
-                        CommunityPost(
-                            platform="reddit",
-                            post_url=url,
-                            title=title[:220],
-                            snippet=selftext,
-                            subreddit=d.get("subreddit_name_prefixed") or "",
-                            score=int(d.get("score") or 0),
-                            num_comments=int(d.get("num_comments") or 0),
-                        )
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        # Tier 1: DataForSEO Google SERP targeting Reddit & Quora (NEVER blocked on VPS/cloud IPs!)
+        if settings.dataforseo_login and settings.dataforseo_password:
+            auth = (settings.dataforseo_login, settings.dataforseo_password)
+            for kw in req.keywords[:2]:
+                try:
+                    serp_resp = await client.post(
+                        f"{settings.dataforseo_base_url}/serp/google/organic/live/advanced",
+                        auth=auth,
+                        json=[
+                            {
+                                "keyword": f'(site:reddit.com/r/ OR site:quora.com) {kw}',
+                                "location_code": settings.dataforseo_location_code,
+                                "language_code": settings.dataforseo_language_code or "en",
+                                "depth": 15,
+                            }
+                        ],
                     )
-            except Exception:
-                continue
+                    if serp_resp.status_code != 200:
+                        continue
+                    data = serp_resp.json()
+                    task = (data.get("tasks") or [{}])[0]
+                    items = ((task.get("result") or [{}])[0]).get("items") or []
+                    for it in items:
+                        if it.get("type") != "organic":
+                            continue
+                        url = (it.get("url") or "").strip()
+                        title = (it.get("title") or "").strip()
+                        if not url or not title or url in seen_urls:
+                            continue
+                        seen_urls.add(url)
+                        is_quora = "quora.com" in url.lower()
+                        sub_match = re.search(r"reddit\.com/(r/[^/]+)", url, re.I)
+                        posts.append(
+                            CommunityPost(
+                                platform="quora" if is_quora else "reddit",
+                                post_url=url,
+                                title=title[:220],
+                                snippet=(it.get("description") or "")[:400],
+                                subreddit="Quora" if is_quora else (sub_match.group(1) if sub_match else "Reddit"),
+                                score=10,
+                                num_comments=5,
+                            )
+                        )
+                        if len(posts) >= req.limit_per_keyword * 2:
+                            break
+                except Exception:
+                    continue
+
+        # Tier 2: Hacker News Algolia Public API (100% FREE, never blocks VPS IPs!)
+        if len(posts) < req.limit_per_keyword:
+            for kw in req.keywords[:2]:
+                try:
+                    hn_resp = await client.get(
+                        "https://hn.algolia.com/api/v1/search_by_date",
+                        params={"query": kw, "tags": "(story,ask_hn)", "hitsPerPage": 6},
+                        timeout=10.0,
+                    )
+                    if hn_resp.status_code != 200:
+                        continue
+                    for hit in (hn_resp.json().get("hits") or []):
+                        obj_id = hit.get("objectID")
+                        title = (hit.get("title") or "").strip()
+                        if not obj_id or not title:
+                            continue
+                        url = f"https://news.ycombinator.com/item?id={obj_id}"
+                        if url in seen_urls:
+                            continue
+                        seen_urls.add(url)
+                        posts.append(
+                            CommunityPost(
+                                platform="hackernews",
+                                post_url=url,
+                                title=title[:220],
+                                snippet=re.sub(r"<[^>]+>", " ", hit.get("story_text") or "")[:350],
+                                subreddit="Hacker News",
+                                score=int(hit.get("points") or 0),
+                                num_comments=int(hit.get("num_comments") or 0),
+                            )
+                        )
+                except Exception:
+                    continue
+
+        # Tier 3: Direct Reddit JSON (bonus if IP not rate-limited)
+        if len(posts) < 3:
+            headers = {
+                "User-Agent": "Mozilla/5.0 (compatible; SEOMatrixRadar/2.1; +https://github.com/night-of-sen/seo-auto)",
+                "Accept": "application/json",
+            }
+            for kw in req.keywords[:2]:
+                try:
+                    resp = await client.get(
+                        "https://old.reddit.com/search.json",
+                        params={"q": kw, "sort": "new", "t": "month", "limit": req.limit_per_keyword},
+                        headers=headers,
+                        follow_redirects=True,
+                        timeout=8.0,
+                    )
+                    if resp.status_code != 200:
+                        continue
+                    children = (resp.json().get("data") or {}).get("children") or []
+                    for child in children:
+                        d = child.get("data") or {}
+                        permalink = d.get("permalink") or ""
+                        if not permalink:
+                            continue
+                        url = f"https://www.reddit.com{permalink}"
+                        if url in seen_urls:
+                            continue
+                        seen_urls.add(url)
+                        title = (d.get("title") or "").strip()
+                        if not title:
+                            continue
+                        posts.append(
+                            CommunityPost(
+                                platform="reddit",
+                                post_url=url,
+                                title=title[:220],
+                                snippet=re.sub(r"\s+", " ", (d.get("selftext") or "")).strip()[:400],
+                                subreddit=d.get("subreddit_name_prefixed") or "Reddit",
+                                score=int(d.get("score") or 0),
+                                num_comments=int(d.get("num_comments") or 0),
+                            )
+                        )
+                except Exception:
+                    continue
 
     return CommunityRadarResponse(posts=posts)

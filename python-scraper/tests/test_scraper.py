@@ -151,8 +151,9 @@ def test_autonomous_silo_and_community_radar():
     )
     assert silo.status_code == 200
     matches = silo.json()["matches"]
-    assert len(matches) == 1
+    assert len(matches) >= 1
     assert matches[0]["id"] == 1
+    assert matches[0]["score"] > 0.05
 
     radar = client.post(
         "/autonomous/community-radar",
