@@ -272,6 +272,7 @@
       <button class="tab-btn active" onclick="switchTab('sites', this)">🌐 站点配置与发布任务</button>
       <button class="tab-btn" onclick="switchTab('pool', this)">🔍 关键词挖掘池（筛选 / 一键开跑）</button>
       <button class="tab-btn" onclick="switchTab('media', this)">🎨 AI 图片 &amp; 视频工作室</button>
+      <button class="tab-btn" onclick="switchTab('backlinks', this)">🔗 外链引擎与毒性防护</button>
     </nav>
 
     <!-- ==================== TAB 1: SITES & PUBLISH ==================== -->
@@ -565,6 +566,148 @@
         </div>
       </section>
     </div>
+
+    <!-- ==================== TAB 4: BACKLINK ENGINE & TOXIC PROTECTION ==================== -->
+    <div id="tab-backlinks" class="tab-panel">
+      <section class="card">
+        <h2>
+          <span>🎯 选择要操作外链的目标站点</span>
+          <div class="inline">
+            <select id="blSiteSelect" onchange="loadAllBacklinkViews()" style="width:auto;min-width:240px;"></select>
+            <button class="btn btn-ghost btn-sm" onclick="loadAllBacklinkViews()">↻ 刷新外链数据</button>
+          </div>
+        </h2>
+      </section>
+
+      <div class="grid-2">
+        <!-- 4.1 White-Hat Web 2.0 Syndication -->
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>🚀 白帽 Web 2.0 外链一键分发</span></h2>
+          <div class="row">
+            <div>
+              <label>选择分发渠道</label>
+              <select id="blChannel"></select>
+            </div>
+            <div>
+              <label>选择已发布文章（自动提取标题/摘要/链接）</label>
+              <select id="blArticleSelect"></select>
+            </div>
+          </div>
+          <label>或自定义锚文本（留空则自动用文章核心词）</label>
+          <input id="blAnchor" placeholder="例如: steel structure warehouse guide" />
+          <div style="margin-top:12px;">
+            <button id="btnSyndicate" class="btn btn-success" onclick="runSyndication()">⚡ 一键发布白帽外链并入台账</button>
+          </div>
+          <div class="hint">Telegraph 免 API Key 即可秒发；Dev.to / Hashnode 在 .env 填入 Key 即可自动携带 Canonical 原文链接发布。</div>
+        </section>
+
+        <!-- 4.2 Google Dorks Discovery -->
+        <section class="card" style="margin-bottom:0;">
+          <h2><span>🔎 外链靶场自动发现（Google Dorks + CMS 识别）</span></h2>
+          <div class="row">
+            <div>
+              <label>挖掘模式</label>
+              <select id="blDiscoverMode">
+                <option value="guest_post">客座投稿 ("write for us" / guest post)</option>
+                <option value="directory">行业目录 ("submit a site" / directory)</option>
+                <option value="resource_page">资源推荐页 (inurl:resources / links)</option>
+              </select>
+            </div>
+            <div>
+              <label>挖掘数量</label>
+              <input id="blDiscoverLimit" type="number" value="8" min="1" max="20" />
+            </div>
+          </div>
+          <label>行业关键词（留空则自动使用站点首个种子词）</label>
+          <input id="blDiscoverKw" placeholder="例如: steel structure 或 indie browser games" />
+          <div style="margin-top:12px;">
+            <button id="btnBlDiscover" class="btn btn-primary" onclick="runBacklinkDiscover()">🔎 开始挖掘靶场并识别 CMS</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 4.3 Backlink Assets Ledger + Liveness Verifier -->
+      <section class="card">
+        <h2><span>📒 外链资产台账与存活巡检</span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>渠道</th>
+                <th>外链来源页 (Source)</th>
+                <th>指向目标页 (Target)</th>
+                <th>属性 / 状态</th>
+                <th>上次巡检</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="blAssetsBody">
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无外链资产，可用上方「白帽 Web 2.0 一键分发」立即创建</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4.4 Prospects + AI Outreach Generator -->
+      <section class="card">
+        <h2><span>📬 外链靶场池 &amp; AI 个性化外联文案</span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>域名 / 页面标题</th>
+                <th>模式</th>
+                <th>CMS 指纹</th>
+                <th>联系邮箱</th>
+                <th>相关度</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="blProspectsBody">
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无靶场，点击上方「🔎 开始挖掘靶场」</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="blDraftBox" style="display:none;margin-top:14px;padding:14px;background:var(--bg);border:1px solid var(--primary);border-radius:8px;">
+          <div class="inline" style="justify-content:space-between;margin-bottom:8px;">
+            <strong id="blDraftSubject">AI 外联邮件草稿</strong>
+            <button class="btn btn-ghost btn-sm" onclick="copyOutreachDraft()">📋 复制正文</button>
+          </div>
+          <pre id="blDraftBody" style="white-space:pre-wrap;margin:0;font-family:inherit;font-size:0.84rem;color:var(--text);"></pre>
+        </div>
+      </section>
+
+      <!-- 4.5 Toxic Link Auditor + One-Click Google Disavow Generator -->
+      <section class="card">
+        <h2>
+          <span>🛡️ 有毒外链筛查 &amp; 一键导出 Google Disavow.txt</span>
+          <a id="btnExportDisavow" href="#" class="btn btn-danger btn-sm">📥 导出标准 disavow.txt</a>
+        </h2>
+        <label>粘贴 Google Search Console / Ahrefs 导出的外链 CSV，或每行一条外链（支持 <code>URL,锚文本</code> 格式）</label>
+        <textarea id="blToxicInput" placeholder="http://192.0.2.55/spam,best online casino slots&#10;https://spam-links.xyz/free,buy viagra cheap&#10;https://dev.to/indie/browser-games,SynthPlay Games"></textarea>
+        <div class="inline" style="margin-top:10px;">
+          <button id="btnRunAudit" class="btn btn-primary" onclick="runToxicAudit()">🛡️ 开始毒性评分筛查</button>
+          <span class="hint">自动识别纯 IP、垃圾后缀、黑产锚文本与单域爆发堆积，≥70 分自动勾选加入 Disavow 拒绝清单。</span>
+        </div>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>加入 Disavow</th>
+                <th>来源域名 / URL</th>
+                <th>锚文本</th>
+                <th>风险分</th>
+                <th>触发原因</th>
+                <th>拒绝粒度</th>
+              </tr>
+            </thead>
+            <tbody id="blToxicBody">
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无审计记录，粘贴外链列表点击「🛡️ 开始毒性评分筛查」</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- HTML Preview Modal -->
@@ -592,6 +735,7 @@
       if (btnEl) btnEl.classList.add('active');
       if (name === 'pool') loadKeywordPool();
       if (name === 'media') { loadMediaProviders(); loadMediaAssets(); }
+      if (name === 'backlinks') loadAllBacklinkViews();
     }
 
     function showToast(msg, isError = false) {
@@ -1036,15 +1180,211 @@
       const prevTask = document.getElementById('taskSiteSelect').value;
       const prevFilter = document.getElementById('filterSite').value;
       const prevPool = document.getElementById('poolSiteSelect').value;
+      const prevBl = document.getElementById('blSiteSelect').value;
 
       const opts = cachedSites.map(s => `<option value="${s.id}">${s.name || s.id} (${s.domain})</option>`).join('');
       document.getElementById('taskSiteSelect').innerHTML = opts;
       document.getElementById('poolSiteSelect').innerHTML = opts;
+      document.getElementById('blSiteSelect').innerHTML = opts;
       document.getElementById('filterSite').innerHTML = `<option value="">全部站点</option>` + cachedSites.map(s => `<option value="${s.id}">${s.id}</option>`).join('');
 
       if (prevTask) document.getElementById('taskSiteSelect').value = prevTask;
       if (prevFilter) document.getElementById('filterSite').value = prevFilter;
       if (prevPool) document.getElementById('poolSiteSelect').value = prevPool;
+      if (prevBl) document.getElementById('blSiteSelect').value = prevBl;
+    }
+
+    // --- Backlink Engine & Toxic Disavow Functions ---
+    async function loadAllBacklinkViews() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      if (!siteId) return;
+      document.getElementById('btnExportDisavow').href = `/api/backlinks/disavow.txt?site_id=${encodeURIComponent(siteId)}`;
+
+      try {
+        const [chData, artData, assetsData, prospData, toxicData] = await Promise.all([
+          api('/api/backlinks/channels'),
+          api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
+          api(`/api/backlinks/assets?site_id=${encodeURIComponent(siteId)}`),
+          api(`/api/backlinks/prospects?site_id=${encodeURIComponent(siteId)}`),
+          api(`/api/backlinks/toxic?site_id=${encodeURIComponent(siteId)}`),
+        ]);
+
+        document.getElementById('blChannel').innerHTML = (chData.channels || []).map(c =>
+          `<option value="${c.id}">${c.configured ? '✅ ' : '⚪ '}${c.label}${c.configured ? '' : ' (需配 ' + c.envHint + ')'}</option>`
+        ).join('');
+
+        document.getElementById('blArticleSelect').innerHTML = (artData.articles || []).map(a =>
+          `<option value="${a.id}">#${a.id} ${a.keyword}</option>`
+        ).join('') || '<option value="">该站暂无已发布文章</option>';
+
+        const ab = document.getElementById('blAssetsBody');
+        ab.innerHTML = (assetsData.assets || []).length
+          ? assetsData.assets.map(a => `
+            <tr>
+              <td><span class="badge badge-run">${a.channel}</span></td>
+              <td><a href="${a.source_url}" target="_blank">${a.source_url}</a></td>
+              <td style="font-size:0.78rem;color:var(--muted);">${a.target_url}</td>
+              <td>${a.is_live ? `<span class="badge badge-ok">存活 · ${a.rel_type}</span>` : `<span class="badge badge-err">掉链 (${a.http_status})</span>`}</td>
+              <td style="font-size:0.75rem;color:var(--muted);">${(a.last_checked_at || '').slice(0, 19)}</td>
+              <td><button class="btn btn-ghost btn-sm" onclick="verifyBacklink(${a.id})">🔍 巡检</button></td>
+            </tr>`).join('')
+          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无外链资产</td></tr>`;
+
+        const pb = document.getElementById('blProspectsBody');
+        pb.innerHTML = (prospData.prospects || []).length
+          ? prospData.prospects.map(p => `
+            <tr>
+              <td>
+                <a href="${p.source_url}" target="_blank"><strong>${p.source_domain}</strong></a>
+                <div style="font-size:0.76rem;color:var(--muted);">${p.page_title || ''}</div>
+              </td>
+              <td><span class="badge badge-run">${p.discovery_type}</span></td>
+              <td>${p.cms_fingerprint}</td>
+              <td style="font-size:0.78rem;">${p.contact_email || '-'}</td>
+              <td><strong>${p.relevance_score}</strong></td>
+              <td>
+                <div class="inline">
+                  <button class="btn btn-primary btn-sm" onclick="genOutreach(${p.id}, 'outreach_email')">✉️ 外联邮件</button>
+                  <button class="btn btn-ghost btn-sm" onclick="genOutreach(${p.id}, 'directory_bio')">📝 目录简介</button>
+                </div>
+              </td>
+            </tr>`).join('')
+          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无靶场，点击上方「🔎 开始挖掘靶场」</td></tr>`;
+
+        const tb = document.getElementById('blToxicBody');
+        tb.innerHTML = (toxicData.links || []).length
+          ? toxicData.links.map(t => `
+            <tr>
+              <td><input type="checkbox" ${t.disavow_selected ? 'checked' : ''} onchange="toggleDisavow(${t.id}, this.checked)" /></td>
+              <td>
+                <strong>${t.source_domain}</strong>
+                <div style="font-size:0.74rem;color:var(--muted);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.source_url}</div>
+              </td>
+              <td style="font-size:0.78rem;">${t.anchor_text || '-'}</td>
+              <td><span class="badge ${t.risk_level === 'toxic' ? 'badge-err' : t.risk_level === 'suspicious' ? 'badge-mock' : 'badge-ok'}">${t.risk_score} (${t.risk_level})</span></td>
+              <td style="font-size:0.76rem;color:var(--muted);">${(t.risk_reasons || []).join('; ') || '正常'}</td>
+              <td>
+                <select style="width:auto;padding:3px 6px;font-size:0.76rem;" onchange="changeDisavowScope(${t.id}, this.value)">
+                  <option value="domain" ${t.disavow_scope === 'domain' ? 'selected' : ''}>整域 (domain:)</option>
+                  <option value="url" ${t.disavow_scope === 'url' ? 'selected' : ''}>单页 URL</option>
+                </select>
+              </td>
+            </tr>`).join('')
+          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无审计记录</td></tr>`;
+      } catch (err) {
+        showToast('加载外链数据失败: ' + err.message, true);
+      }
+    }
+
+    async function runSyndication() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const articleId = document.getElementById('blArticleSelect').value;
+      const channel = document.getElementById('blChannel').value;
+      const anchor = document.getElementById('blAnchor').value.trim();
+      if (!articleId) return showToast('请先选择一篇已发布的文章', true);
+
+      const btn = document.getElementById('btnSyndicate');
+      btn.disabled = true;
+      btn.textContent = '⏳ 发布中...';
+      try {
+        const res = await api('/api/backlinks/syndicate', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, article_id: Number(articleId), channel, anchor_text: anchor || undefined }),
+        });
+        showToast(`✅ 白帽外链已发布：${res.source_url}`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('分发失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ 一键发布白帽外链并入台账';
+      }
+    }
+
+    async function runBacklinkDiscover() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const btn = document.getElementById('btnBlDiscover');
+      btn.disabled = true;
+      btn.textContent = '⏳ 挖掘中...';
+      try {
+        const res = await api('/api/backlinks/discover', {
+          method: 'POST',
+          body: JSON.stringify({
+            site_id: siteId,
+            mode: document.getElementById('blDiscoverMode').value,
+            keyword: document.getElementById('blDiscoverKw').value.trim() || undefined,
+            limit: Number(document.getElementById('blDiscoverLimit').value) || 8,
+          }),
+        });
+        showToast(`🔎 挖掘完成：发现 ${res.discovered} 个外链靶场！`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('靶场挖掘失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔎 开始挖掘靶场并识别 CMS';
+      }
+    }
+
+    async function genOutreach(prospectId, draftType) {
+      showToast('🤖 DeepSeek 正在阅读对方页面生成定制文案...');
+      try {
+        const res = await api('/api/backlinks/outreach', {
+          method: 'POST',
+          body: JSON.stringify({ prospect_id: prospectId, draft_type: draftType }),
+        });
+        document.getElementById('blDraftSubject').textContent = `主题: ${res.subject}`;
+        document.getElementById('blDraftBody').textContent = res.body;
+        document.getElementById('blDraftBox').style.display = 'block';
+        showToast('✅ AI 外联文案已生成！');
+      } catch (err) {
+        showToast('生成失败: ' + err.message, true);
+      }
+    }
+
+    function copyOutreachDraft() {
+      const txt = document.getElementById('blDraftSubject').textContent + '\n\n' + document.getElementById('blDraftBody').textContent;
+      navigator.clipboard?.writeText(txt).then(() => showToast('📋 已复制到剪贴板！'));
+    }
+
+    async function verifyBacklink(id) {
+      try {
+        const res = await api(`/api/backlinks/assets/${id}/verify`, { method: 'POST' });
+        showToast(res.is_live ? `✅ 外链存活 (HTTP ${res.http_status} · ${res.rel_type})` : `⚠️ 外链异常 (HTTP ${res.http_status})`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('巡检失败: ' + err.message, true);
+      }
+    }
+
+    async function runToxicAudit() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const rawText = document.getElementById('blToxicInput').value.trim();
+      if (!rawText) return showToast('请先粘贴外链 URL 列表或 GSC CSV', true);
+      const btn = document.getElementById('btnRunAudit');
+      btn.disabled = true;
+      btn.textContent = '⏳ 审计中...';
+      try {
+        const res = await api('/api/backlinks/audit', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, raw_text: rawText }),
+        });
+        showToast(`🛡️ 审计完成：高危 ${res.toxic_count} 条，可疑 ${res.suspicious_count} 条，安全 ${res.safe_count} 条`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('审计失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🛡️ 开始毒性评分筛查';
+      }
+    }
+
+    async function toggleDisavow(id, checked) {
+      await api(`/api/backlinks/toxic/${id}`, { method: 'PATCH', body: JSON.stringify({ disavow_selected: checked }) });
+    }
+
+    async function changeDisavowScope(id, scope) {
+      await api(`/api/backlinks/toxic/${id}`, { method: 'PATCH', body: JSON.stringify({ disavow_scope: scope }) });
     }
 
     async function loadStats() {

@@ -111,6 +111,69 @@ export function createDatabase(dbPath) {
       error_message TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS backlink_prospects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      source_domain TEXT NOT NULL,
+      discovery_type TEXT DEFAULT 'guest_post',
+      cms_fingerprint TEXT DEFAULT 'unknown',
+      contact_email TEXT DEFAULT '',
+      page_title TEXT DEFAULT '',
+      page_excerpt TEXT DEFAULT '',
+      relevance_score INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, source_url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bl_prospects_site ON backlink_prospects(site_id, status);
+
+    CREATE TABLE IF NOT EXISTS backlink_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      article_id INTEGER,
+      channel TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      target_url TEXT NOT NULL,
+      anchor_text TEXT DEFAULT '',
+      rel_type TEXT DEFAULT 'unknown',
+      http_status INTEGER DEFAULT 0,
+      is_live INTEGER DEFAULT 1,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, source_url, target_url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bl_assets_site ON backlink_assets(site_id);
+
+    CREATE TABLE IF NOT EXISTS toxic_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      source_domain TEXT NOT NULL,
+      target_url TEXT DEFAULT '',
+      anchor_text TEXT DEFAULT '',
+      risk_score INTEGER DEFAULT 0,
+      risk_reasons TEXT DEFAULT '[]',
+      risk_level TEXT DEFAULT 'safe',
+      disavow_selected INTEGER DEFAULT 0,
+      disavow_scope TEXT DEFAULT 'domain',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, source_url)
+    );
+    CREATE INDEX IF NOT EXISTS idx_toxic_site_level ON toxic_links(site_id, risk_level);
+
+    CREATE TABLE IF NOT EXISTS outreach_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      prospect_id INTEGER,
+      draft_type TEXT DEFAULT 'outreach_email',
+      subject TEXT DEFAULT '',
+      body TEXT NOT NULL,
+      target_url TEXT DEFAULT '',
+      status TEXT DEFAULT 'draft',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   const insertStmt = db.prepare(`
@@ -441,6 +504,176 @@ export function createDatabase(dbPath) {
           .all(mediaType, limit);
       }
       return db.prepare(`SELECT * FROM media_assets ORDER BY id DESC LIMIT ?`).all(limit);
+    },
+
+    // --- Backlink Engine CRUD ---
+    upsertBacklinkProspects(siteId, prospects = []) {
+      const stmt = db.prepare(`
+        INSERT INTO backlink_prospects
+          (site_id, source_url, source_domain, discovery_type, cms_fingerprint, contact_email, page_title, page_excerpt, relevance_score, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')
+        ON CONFLICT(site_id, source_url) DO UPDATE SET
+          cms_fingerprint = excluded.cms_fingerprint,
+          contact_email = CASE WHEN excluded.contact_email != '' THEN excluded.contact_email ELSE backlink_prospects.contact_email END,
+          relevance_score = MAX(backlink_prospects.relevance_score, excluded.relevance_score)
+      `);
+      let count = 0;
+      for (const p of prospects) {
+        if (!p.source_url) continue;
+        const info = stmt.run(
+          siteId,
+          p.source_url,
+          p.source_domain || '',
+          p.discovery_type || 'guest_post',
+          p.cms_fingerprint || 'unknown',
+          p.contact_email || '',
+          p.page_title || '',
+          p.page_excerpt || '',
+          Number(p.relevance_score || 60)
+        );
+        if (info.changes > 0) count += 1;
+      }
+      return count;
+    },
+
+    listBacklinkProspects({ siteId, limit = 80 } = {}) {
+      if (siteId) {
+        return db
+          .prepare(`SELECT * FROM backlink_prospects WHERE site_id = ? ORDER BY relevance_score DESC, id DESC LIMIT ?`)
+          .all(siteId, limit);
+      }
+      return db
+        .prepare(`SELECT * FROM backlink_prospects ORDER BY relevance_score DESC, id DESC LIMIT ?`)
+        .all(limit);
+    },
+
+    getBacklinkProspectById(id) {
+      return db.prepare(`SELECT * FROM backlink_prospects WHERE id = ?`).get(id);
+    },
+
+    updateBacklinkProspectStatus(id, status) {
+      db.prepare(`UPDATE backlink_prospects SET status = ? WHERE id = ?`).run(status, id);
+    },
+
+    createOutreachDraft({ siteId, prospectId = null, draftType = 'outreach_email', subject = '', body, targetUrl = '' }) {
+      const info = db
+        .prepare(
+          `INSERT INTO outreach_drafts (site_id, prospect_id, draft_type, subject, body, target_url, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'draft')`
+        )
+        .run(siteId, prospectId, draftType, subject, body, targetUrl);
+      return db.prepare(`SELECT * FROM outreach_drafts WHERE id = ?`).get(Number(info.lastInsertRowid));
+    },
+
+    listOutreachDrafts({ siteId, limit = 40 } = {}) {
+      if (siteId) {
+        return db
+          .prepare(`SELECT * FROM outreach_drafts WHERE site_id = ? ORDER BY id DESC LIMIT ?`)
+          .all(siteId, limit);
+      }
+      return db.prepare(`SELECT * FROM outreach_drafts ORDER BY id DESC LIMIT ?`).all(limit);
+    },
+
+    upsertBacklinkAsset({ siteId, articleId = null, channel, sourceUrl, targetUrl, anchorText = '', relType = 'unknown', httpStatus = 200, isLive = 1 }) {
+      db.prepare(`
+        INSERT INTO backlink_assets
+          (site_id, article_id, channel, source_url, target_url, anchor_text, rel_type, http_status, is_live, last_checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(site_id, source_url, target_url) DO UPDATE SET
+          rel_type = excluded.rel_type,
+          http_status = excluded.http_status,
+          is_live = excluded.is_live,
+          last_checked_at = datetime('now')
+      `).run(siteId, articleId, channel, sourceUrl, targetUrl, anchorText, relType, httpStatus, isLive ? 1 : 0);
+      return db
+        .prepare(`SELECT * FROM backlink_assets WHERE site_id = ? AND source_url = ? AND target_url = ?`)
+        .get(siteId, sourceUrl, targetUrl);
+    },
+
+    listBacklinkAssets({ siteId, limit = 100 } = {}) {
+      if (siteId) {
+        return db
+          .prepare(`SELECT * FROM backlink_assets WHERE site_id = ? ORDER BY id DESC LIMIT ?`)
+          .all(siteId, limit);
+      }
+      return db.prepare(`SELECT * FROM backlink_assets ORDER BY id DESC LIMIT ?`).all(limit);
+    },
+
+    getBacklinkAssetById(id) {
+      return db.prepare(`SELECT * FROM backlink_assets WHERE id = ?`).get(id);
+    },
+
+    updateBacklinkAssetVerification(id, { httpStatus, isLive, relType }) {
+      db.prepare(
+        `UPDATE backlink_assets SET http_status = ?, is_live = ?, rel_type = ?, last_checked_at = datetime('now') WHERE id = ?`
+      ).run(httpStatus, isLive ? 1 : 0, relType, id);
+      return db.prepare(`SELECT * FROM backlink_assets WHERE id = ?`).get(id);
+    },
+
+    upsertToxicLinks(siteId, results = []) {
+      const stmt = db.prepare(`
+        INSERT INTO toxic_links
+          (site_id, source_url, source_domain, target_url, anchor_text, risk_score, risk_reasons, risk_level, disavow_selected, disavow_scope)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'domain')
+        ON CONFLICT(site_id, source_url) DO UPDATE SET
+          risk_score = excluded.risk_score,
+          risk_reasons = excluded.risk_reasons,
+          risk_level = excluded.risk_level
+      `);
+      let saved = 0;
+      for (const r of results) {
+        const autoSelect = r.risk_level === 'toxic' ? 1 : 0;
+        const info = stmt.run(
+          siteId,
+          r.source_url,
+          r.source_domain || '',
+          r.target_url || '',
+          r.anchor_text || '',
+          Number(r.risk_score || 0),
+          JSON.stringify(r.risk_reasons || []),
+          r.risk_level || 'safe',
+          autoSelect
+        );
+        if (info.changes > 0) saved += 1;
+      }
+      return saved;
+    },
+
+    listToxicLinks({ siteId, riskLevel, onlySelected = false, limit = 200 } = {}) {
+      const where = [];
+      const params = [];
+      if (siteId) {
+        where.push('site_id = ?');
+        params.push(siteId);
+      }
+      if (riskLevel) {
+        where.push('risk_level = ?');
+        params.push(riskLevel);
+      }
+      if (onlySelected) {
+        where.push('disavow_selected = 1');
+      }
+      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      return db
+        .prepare(`SELECT * FROM toxic_links ${clause} ORDER BY risk_score DESC, id DESC LIMIT ?`)
+        .all(...params, limit);
+    },
+
+    updateToxicLinkSelection(id, { disavowSelected, disavowScope }) {
+      const fields = [];
+      const vals = [];
+      if (disavowSelected !== undefined) {
+        fields.push('disavow_selected = ?');
+        vals.push(disavowSelected ? 1 : 0);
+      }
+      if (disavowScope === 'domain' || disavowScope === 'url') {
+        fields.push('disavow_scope = ?');
+        vals.push(disavowScope);
+      }
+      if (!fields.length) return null;
+      vals.push(id);
+      db.prepare(`UPDATE toxic_links SET ${fields.join(', ')} WHERE id = ?`).run(...vals);
+      return db.prepare(`SELECT * FROM toxic_links WHERE id = ?`).get(id);
     },
 
     close() {

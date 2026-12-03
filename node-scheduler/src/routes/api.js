@@ -9,6 +9,7 @@ import {
   generateAiImage,
   generateAiVideo,
 } from '../media/generator.js';
+import { createBacklinksRouter } from './backlinksApi.js';
 
 export function createApiRouter({ store, scrapeQueue, publishQueue }) {
   const router = express.Router();
@@ -511,6 +512,9 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
       res.status(400).json({ error: err.response?.data?.error?.message || err.message });
     }
   });
+
+  // --- Backlink Engine & Toxic Disavow Endpoints ---
+  router.use('/backlinks', createBacklinksRouter({ store }));
 
   return router;
 }

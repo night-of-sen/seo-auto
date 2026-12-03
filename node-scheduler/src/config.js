@@ -83,6 +83,13 @@ export const config = {
     dailyReportEnabled: (process.env.DAILY_REPORT_ENABLED ?? 'true').toLowerCase() === 'true',
     dailyReportSchedule: process.env.DAILY_REPORT_CRON || '0 8 * * *',
   },
+
+  backlinks: {
+    devtoApiKey: process.env.DEVTO_API_KEY || '',
+    hashnodeApiKey: process.env.HASHNODE_API_KEY || '',
+    hashnodePublicationId: process.env.HASHNODE_PUBLICATION_ID || '',
+    telegraphAccessToken: process.env.TELEGRAPH_ACCESS_TOKEN || '',
+  },
 };
 
 let dynamicSiteStore = null;

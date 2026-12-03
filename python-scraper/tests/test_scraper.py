@@ -80,3 +80,28 @@ def test_mock_analyze_site():
     assert data["mock_mode"] is True
     assert data["is_wordpress"] is True
     assert len(data["existing_urls"]) >= 2
+
+
+def test_backlinks_discover_and_audit():
+    disc = client.post(
+        "/backlinks/discover",
+        json={"keyword": "steel warehouse", "mode": "guest_post", "limit": 3, "mock": True},
+    )
+    assert disc.status_code == 200
+    assert len(disc.json()["prospects"]) == 3
+
+    audit = client.post(
+        "/backlinks/audit",
+        json={
+            "site_domain": "synthplay.games",
+            "links": [
+                {"source_url": "http://192.0.2.55/spam", "anchor_text": "best online casino slots"},
+                {"source_url": "https://spam-links.xyz/free", "anchor_text": "buy viagra cheap"},
+                {"source_url": "https://dev.to/indie/browser-games", "anchor_text": "SynthPlay Games"},
+            ],
+        },
+    )
+    assert audit.status_code == 200
+    body = audit.json()
+    assert body["toxic_count"] == 2
+    assert body["safe_count"] == 1

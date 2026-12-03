@@ -8,6 +8,7 @@ import { fetchFeaturedImage } from '../src/media/images.js';
 import { submitToIndexNow } from '../src/indexing/indexnow.js';
 import { formatDailyReport } from '../src/notify/notifier.js';
 import { buildSiteProfileFromSnapshot } from '../src/ai/siteAnalyzer.js';
+import { generateDisavowTxt } from '../src/backlinks/disavow.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -180,6 +181,19 @@ test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboa
     });
     assert.equal(asset.media_type, 'image');
     assert.equal(store.listMediaAssets().length, 1);
+
+    store.upsertToxicLinks('synthplay', [
+      { source_url: 'https://www.spam-site.xyz/page1', source_domain: 'spam-site.xyz', risk_score: 85, risk_level: 'toxic', risk_reasons: ['spam TLD'] },
+      { source_url: 'http://spam-site.xyz/page2', source_domain: 'spam-site.xyz', risk_score: 90, risk_level: 'toxic', risk_reasons: ['spam TLD'] },
+      { source_url: 'https://clean-blog.org/review', source_domain: 'clean-blog.org', risk_score: 0, risk_level: 'safe', risk_reasons: [] },
+    ]);
+    const selected = store.listToxicLinks({ siteId: 'synthplay', onlySelected: true });
+    assert.equal(selected.length, 2);
+    const disavowTxt = generateDisavowTxt({ siteId: 'synthplay', siteDomain: 'https://synthplay.games', links: selected });
+    assert.match(disavowTxt, /^# Google Disavow Links File/m);
+    assert.match(disavowTxt, /^domain:spam-site\.xyz$/m);
+    // Deduplicated to 1 domain entry
+    assert.equal((disavowTxt.match(/domain:spam-site\.xyz/g) || []).length, 1);
   } finally {
     store.close();
   }

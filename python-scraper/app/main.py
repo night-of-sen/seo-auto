@@ -16,8 +16,20 @@ from .dataforseo import (
     fetch_live_discover,
 )
 from .analyzer import build_mock_site_analysis, analyze_live_site
+from .backlinks import (
+    BacklinkDiscoverRequest,
+    BacklinkDiscoverResponse,
+    ToxicAuditRequest,
+    ToxicAuditResponse,
+    VerifyLinkRequest,
+    VerifyLinkResponse,
+    build_mock_prospects,
+    discover_live_prospects,
+    audit_toxic_links,
+    verify_backlink_live,
+)
 
-app = FastAPI(title="SEO Auto Python Scraper", version="1.1.0")
+app = FastAPI(title="SEO Auto Python Scraper", version="2.0.0")
 
 
 @app.get("/health")
@@ -98,3 +110,36 @@ async def analyze_site(req: SiteAnalyzeRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Site analysis failed: {type(exc).__name__}: {exc}")
+
+
+@app.post("/backlinks/discover", response_model=BacklinkDiscoverResponse)
+async def backlinks_discover(req: BacklinkDiscoverRequest):
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    location_code = req.location_code or settings.dataforseo_location_code
+    language_code = req.language_code or settings.dataforseo_language_code
+
+    if use_mock:
+        return build_mock_prospects(req.keyword, req.mode, req.limit)
+
+    try:
+        return await discover_live_prospects(
+            keyword=req.keyword,
+            mode=req.mode,
+            location_code=location_code,
+            language_code=language_code,
+            limit=req.limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Backlink discovery failed: {type(exc).__name__}: {exc}")
+
+
+@app.post("/backlinks/audit", response_model=ToxicAuditResponse)
+async def backlinks_audit(req: ToxicAuditRequest):
+    return audit_toxic_links(req)
+
+
+@app.post("/backlinks/verify", response_model=VerifyLinkResponse)
+async def backlinks_verify(req: VerifyLinkRequest):
+    return await verify_backlink_live(req)
