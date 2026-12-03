@@ -25,11 +25,17 @@ from .backlinks import (
     VerifyLinkResponse,
     BrokenScanRequest,
     BrokenScanResponse,
+    CompetitorSpyRequest,
+    CompetitorSpyResponse,
+    AutoBrokenHuntRequest,
+    AutoBrokenHuntResponse,
     build_mock_prospects,
     discover_live_prospects,
     audit_toxic_links,
     verify_backlink_live,
     scan_broken_outbound_links,
+    spy_competitor_backlinks,
+    auto_hunt_broken_links,
 )
 
 app = FastAPI(title="SEO Auto Python Scraper", version="2.0.0")
@@ -154,3 +160,24 @@ async def backlinks_broken_links(req: BrokenScanRequest):
         return await scan_broken_outbound_links(req)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Broken link scan failed: {type(exc).__name__}: {exc}")
+
+
+@app.post("/backlinks/competitor-spy", response_model=CompetitorSpyResponse)
+async def backlinks_competitor_spy(req: CompetitorSpyRequest):
+    try:
+        return await spy_competitor_backlinks(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Competitor spy failed: {type(exc).__name__}: {exc}")
+
+
+@app.post("/backlinks/auto-broken-hunt", response_model=AutoBrokenHuntResponse)
+async def backlinks_auto_broken_hunt(req: AutoBrokenHuntRequest):
+    try:
+        return await auto_hunt_broken_links(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Auto broken-link hunt failed: {type(exc).__name__}: {exc}")
+

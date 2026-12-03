@@ -7,6 +7,8 @@ import { fetchFeaturedImage } from '../media/images.js';
 import { submitToIndexNow } from '../indexing/indexnow.js';
 import { sendFailureAlert } from '../notify/notifier.js';
 import { renderArticleHtml, injectInlineImage } from '../templates/renderer.js';
+import { autoSyndicateArticle } from '../backlinks/syndicator.js';
+import { pingBacklinkUrls } from '../backlinks/indexer.js';
 
 export function startPublishWorker({ connection, store }) {
   const worker = new Worker(
@@ -71,16 +73,54 @@ export function startPublishWorker({ connection, store }) {
         error_message: null,
       });
 
+      // Step 4: Auto-Syndicate Tier-1 Backlinks + Ping Indexing (strictly non-blocking)
+      let backlinkSummary = null;
+      if (
+        config.backlinks.autoSyndicateOnPublish &&
+        (result.status || row.publish_status) === 'publish' &&
+        result.publishedUrl
+      ) {
+        try {
+          const summary = [
+            article.meta_description,
+            ...(article.summary_bullets || []).map((b) => `• ${b}`),
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+          backlinkSummary = await autoSyndicateArticle({
+            store,
+            site,
+            articleId,
+            title: article.title || row.keyword,
+            summary: summary || article.title || row.keyword,
+            targetUrl: result.publishedUrl,
+            anchorText: article.focus_keyword || row.keyword,
+            tags: article.tags || [],
+            pingFn: pingBacklinkUrls,
+          });
+          logger.info('Auto-syndicated Tier-1 backlinks for published article', {
+            articleId,
+            siteId: row.site_id,
+            succeeded: backlinkSummary.succeeded,
+            attempted: backlinkSummary.attempted,
+            pinged: backlinkSummary.pinged,
+          });
+        } catch (blErr) {
+          logger.warn('Auto-syndication failed (non-blocking)', { articleId, err: blErr.message });
+        }
+      }
+
       logger.info('Article published successfully', {
         articleId,
         siteId: row.site_id,
         publishedUrl: result.publishedUrl,
         featuredImage: Boolean(featuredImage?.url),
         indexedStatus: indexResult.status,
+        autoBacklinks: backlinkSummary?.succeeded || 0,
         mockMode: result.mockMode,
       });
 
-      return { ...result, indexedStatus: indexResult.status };
+      return { ...result, indexedStatus: indexResult.status, autoBacklinks: backlinkSummary?.succeeded || 0 };
     },
     {
       connection,

@@ -145,6 +145,50 @@ export function startCronJobs({ store, scrapeQueue }) {
     });
   }
 
+  if (config.cron.backlinkAutopilotEnabled && cron.validate(config.cron.backlinkAutopilotSchedule)) {
+    const blTask = cron.schedule(
+      config.cron.backlinkAutopilotSchedule,
+      async () => {
+        logger.info('Cron triggered: backlink autopilot liveness & ping check');
+        try {
+          const assets = store.listBacklinkAssets({ limit: 25 });
+          let dropped = 0;
+          for (const a of assets) {
+            try {
+              const resp = await axios.post(
+                `${config.scraperUrl}/backlinks/verify`,
+                { source_url: a.source_url, target_domain: a.target_url },
+                { timeout: 15_000 }
+              );
+              store.updateBacklinkAssetVerification(a.id, {
+                httpStatus: resp.data.http_status,
+                isLive: resp.data.is_live,
+                relType: resp.data.rel_type,
+              });
+              if (!resp.data.is_live) dropped += 1;
+            } catch {
+              // skip unreachable during cron
+            }
+          }
+          if (dropped > 0) {
+            await sendNotification({
+              title: `⚠️ [SEO Matrix] 外链巡航检测：发现 ${dropped} 条外链掉链`,
+              body: `本次自动巡检了 ${assets.length} 条外链资产，其中 ${dropped} 条疑似失效，请前往中控台 Tab 4 查看。`,
+            }).catch(() => {});
+          }
+        } catch (err) {
+          logger.error('Backlink autopilot cron error', { err: err.message });
+        }
+      },
+      { timezone: config.cron.timezone }
+    );
+    tasks.push(blTask);
+    logger.info('Scheduled backlink autopilot cron', {
+      schedule: config.cron.backlinkAutopilotSchedule,
+      timezone: config.cron.timezone,
+    });
+  }
+
   return {
     stop() {
       for (const t of tasks) t.stop();

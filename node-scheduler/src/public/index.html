@@ -571,21 +571,31 @@
     <div id="tab-backlinks" class="tab-panel">
       <section class="card">
         <h2>
-          <span>🎯 选择要操作外链的目标站点</span>
+          <span>🤖 外链自动驾驶总控台 (v2.0)</span>
           <div class="inline">
             <select id="blSiteSelect" onchange="loadAllBacklinkViews()" style="width:auto;min-width:240px;"></select>
             <button class="btn btn-ghost btn-sm" onclick="loadAllBacklinkViews()">↻ 刷新外链数据</button>
           </div>
         </h2>
+        <div class="inline" style="margin-top:8px;justify-content:space-between;">
+          <div class="inline" id="blAutopilotBadges">
+            <span class="badge badge-ok" id="badgeAutoSync">发文后自动全渠道同步: 检测中...</span>
+            <span class="badge badge-run" id="badgeAutoCron">每日巡航巡检: 检测中...</span>
+          </div>
+          <div class="inline">
+            <a id="blRssLink" href="/feeds/backlinks.xml" target="_blank" class="btn btn-ghost btn-sm">📡 外链 RSS 促收录源</a>
+            <button id="btnPingAssets" class="btn btn-primary btn-sm" onclick="pingAllBacklinks()">⚡ 一键 Ping 促收录</button>
+          </div>
+        </div>
       </section>
 
       <div class="grid-2">
-        <!-- 4.1 White-Hat Web 2.0 Syndication -->
+        <!-- 4.1 White-Hat Web 2.0 Syndication (8 Official API Platforms) -->
         <section class="card" style="margin-bottom:0;">
-          <h2><span>🚀 白帽 Web 2.0 外链一键分发</span></h2>
+          <h2><span>🚀 8 平台白帽外链一键分发（发文时自动触发）</span></h2>
           <div class="row">
             <div>
-              <label>选择分发渠道</label>
+              <label>选择分发渠道（Telegraph + Write.as 免 Key 秒发）</label>
               <select id="blChannel"></select>
             </div>
             <div>
@@ -597,70 +607,88 @@
           <input id="blAnchor" placeholder="例如: steel structure warehouse guide" />
           <div class="inline" style="margin-top:12px;">
             <button id="btnSyndicate" class="btn btn-success" onclick="runSyndication()">⚡ 发布到所选渠道</button>
-            <button id="btnSyndicateAll" class="btn btn-primary" onclick="runSyndicateAll()">🌐 一键同步全部已配渠道</button>
+            <button id="btnSyndicateAll" class="btn btn-primary" onclick="runSyndicateAll()">🌐 一键同步全部已配渠道 + Ping</button>
           </div>
-          <div class="hint">Telegraph 免 Key 秒发；在 .env 填入 GITHUB_GIST_TOKEN (DR 96) / DEVTO_API_KEY / HASHNODE_API_KEY 即可一键同步多平台并全部记入台账。</div>
+          <div class="hint">已支持 Telegraph (DR 84) + Write.as (DR 76) 免 Key 秒发；在 .env 填入 GitHub Gist (DR 96) / Dev.to (DR 91) / Hashnode / Medium (DR 95) / WordPress.com (DR 94) / Blogger (DR 99) 即可全自动发文同步！</div>
         </section>
 
-        <!-- 4.2 Google Dorks Discovery -->
+        <!-- 4.2 Competitor Backlink Spy -->
         <section class="card" style="margin-bottom:0;">
-          <h2><span>🔎 外链靶场自动发现（Google Dorks + CMS 识别）</span></h2>
+          <h2><span>🕵️ 竞品外链透视镜（直接照抄对手高权外链）</span></h2>
+          <label>输入竞争对手域名（系统自动拉取对方外链来源、分类目录/资源页/媒体并抓取站长邮箱）</label>
           <div class="row">
             <div>
-              <label>挖掘模式</label>
-              <select id="blDiscoverMode">
-                <option value="guest_post">客座投稿 ("write for us" / guest post)</option>
-                <option value="directory">行业目录 ("submit a site" / directory)</option>
-                <option value="resource_page">资源推荐页 (inurl:resources / links)</option>
-              </select>
+              <input id="blCompDomain" placeholder="例如: poki.com 或 competitor-steel.com" />
             </div>
             <div>
-              <label>挖掘数量</label>
-              <input id="blDiscoverLimit" type="number" value="8" min="1" max="20" />
+              <input id="blCompLimit" type="number" value="12" min="1" max="30" />
             </div>
           </div>
-          <label>行业关键词（留空则自动使用站点首个种子词）</label>
-          <input id="blDiscoverKw" placeholder="例如: steel structure 或 indie browser games" />
           <div style="margin-top:12px;">
-            <button id="btnBlDiscover" class="btn btn-primary" onclick="runBacklinkDiscover()">🔎 开始挖掘靶场并识别 CMS</button>
+            <button id="btnCompSpy" class="btn btn-primary" onclick="runCompetitorSpy()">🕵️ 透视竞品外链并导入靶场池</button>
           </div>
+          <div class="hint" style="margin-top:8px;">自动按「竞品目录 / 资源推荐页 / 行业媒体 / 社区」分类，抓出的站长邮箱会直接进入下方靶场池支持一键批量外联。</div>
         </section>
       </div>
 
-      <!-- 4.2b Broken Link Hijacking & Digital PR Pitch -->
+      <!-- 4.2b Auto Broken Link Hijacking & Google Dorks / Digital PR -->
       <div class="grid-2" style="margin-top:18px;">
         <section class="card" style="margin-bottom:0;">
-          <h2><span>🔗 死链截流引擎（Broken Link Hijacking）</span></h2>
-          <label>输入高权重行业资源页 / 竞品文章 URL（自动扫描其中 404/失效外链）</label>
+          <h2><span>🔗 死链截流全自动狩猎（Broken Link Hijacking）</span></h2>
+          <label>模式 A（推荐）：输行业词 → 全自动找资源页 → 扫 404 死链 → 抓站长邮箱</label>
+          <div class="inline" style="margin-bottom:10px;">
+            <input id="blHuntKw" placeholder="留空自动用站点种子词，如 steel structure" style="flex:1;" />
+            <button id="btnAutoHunt" class="btn btn-success" onclick="runAutoBrokenHunt()">🎯 全自动狩猎死链</button>
+          </div>
+          <label>模式 B：指定单个资源页 URL 精准扫描</label>
           <div class="inline">
             <input id="blBrokenPageUrl" placeholder="https://example.com/steel-structure-resources" style="flex:1;" />
-            <button id="btnScanBroken" class="btn btn-primary" onclick="scanBrokenLinks()">🔍 扫描死链</button>
+            <button id="btnScanBroken" class="btn btn-ghost" onclick="scanBrokenLinks()">🔍 单页扫描</button>
           </div>
-          <div class="hint" style="margin-bottom:10px;">扫出死链后可一键把锚文本推入发文队列生成替代文，再生成高回复率死链提醒信。</div>
-          <div class="table-wrap" style="max-height:240px;overflow-y:auto;">
+          <div class="table-wrap" style="max-height:250px;overflow-y:auto;margin-top:10px;">
             <table>
               <thead>
                 <tr>
-                  <th>失效外链 / 锚文本</th>
+                  <th>失效外链 / 来源页 &amp; 站长邮箱</th>
                   <th>状态</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody id="blBrokenBody">
-                <tr><td colspan="3" style="color:var(--muted);text-align:center;">输入资源页 URL 点击「🔍 扫描死链」</td></tr>
+                <tr><td colspan="3" style="color:var(--muted);text-align:center;">点击「🎯 全自动狩猎死链」或输入指定 URL 扫描</td></tr>
               </tbody>
             </table>
           </div>
         </section>
 
         <section class="card" style="margin-bottom:0;">
-          <h2><span>📰 Digital PR 记者征稿自动抢答（HARO / Qwoted）</span></h2>
-          <label>专家头衔 / 署名</label>
-          <input id="blPrExpert" value="Founder & Chief Engineer" />
-          <label>粘贴记者征稿需求（Connectively / Qwoted / Featured / 媒体约稿）</label>
-          <textarea id="blPrQuery" placeholder="Looking for B2B manufacturing / SaaS / gaming founders to share 2026 cost benchmarks or industry trends..."></textarea>
-          <div style="margin-top:10px;">
-            <button id="btnPrPitch" class="btn btn-success" onclick="runPrPitch()">🎯 生成记者可直接引用的专家回复</button>
+          <h2><span>🔎 Google Dorks 挖靶场 &amp; 📰 Digital PR 抢答</span></h2>
+          <div class="row">
+            <div>
+              <label>Dorks 挖掘模式</label>
+              <select id="blDiscoverMode">
+                <option value="guest_post">客座投稿 ("write for us")</option>
+                <option value="directory">行业目录 ("submit a site")</option>
+                <option value="resource_page">资源推荐页 (inurl:resources)</option>
+              </select>
+            </div>
+            <div>
+              <label>关键词 / 数量</label>
+              <div class="inline">
+                <input id="blDiscoverKw" placeholder="留空用种子词" style="flex:1;" />
+                <input id="blDiscoverLimit" type="number" value="8" min="1" max="20" style="width:68px;" />
+              </div>
+            </div>
+          </div>
+          <div style="margin:8px 0 14px;">
+            <button id="btnBlDiscover" class="btn btn-primary btn-sm" onclick="runBacklinkDiscover()">🔎 挖掘靶场入池</button>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
+          <label>Digital PR 记者征稿自动抢答（HARO / Connectively / Qwoted）</label>
+          <input id="blPrExpert" value="Founder & Chief Engineer" style="margin-bottom:6px;" />
+          <textarea id="blPrQuery" style="min-height:66px;" placeholder="粘贴记者征稿需求，DeepSeek 一键生成记者可直接引用的带数据专家回复..."></textarea>
+          <div style="margin-top:8px;">
+            <button id="btnPrPitch" class="btn btn-success btn-sm" onclick="runPrPitch()">🎯 生成记者可直接引用的专家回复</button>
           </div>
         </section>
       </div>
@@ -681,15 +709,18 @@
               </tr>
             </thead>
             <tbody id="blAssetsBody">
-              <tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无外链资产，可用上方「白帽 Web 2.0 一键分发」立即创建</td></tr>
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无外链资产，可用上方「8 平台白帽外链一键分发」立即创建</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <!-- 4.4 Prospects + AI Outreach Generator + SMTP Direct Send -->
+      <!-- 4.4 Prospects + AI Outreach Generator + Batch SMTP Direct Send -->
       <section class="card">
-        <h2><span>📬 外链靶场池 &amp; AI 外联 / SMTP 一键发信</span></h2>
+        <h2>
+          <span>📬 外链靶场池 &amp; AI 外联 / 批量 SMTP 发信</span>
+          <button id="btnBatchOutreach" class="btn btn-success btn-sm" onclick="runBatchOutreach()">🚀 一键批量写信并 SMTP 发送 (最多5封)</button>
+        </h2>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1297,6 +1328,7 @@
       const siteId = document.getElementById('blSiteSelect').value;
       if (!siteId) return;
       document.getElementById('btnExportDisavow').href = `/api/backlinks/disavow.txt?site_id=${encodeURIComponent(siteId)}`;
+      document.getElementById('blRssLink').href = `/feeds/backlinks/${encodeURIComponent(siteId)}.xml`;
 
       // Auto-select matching directory category based on siteId
       const dirSelect = document.getElementById('blDirCategory');
@@ -1313,6 +1345,16 @@
           api(`/api/backlinks/toxic?site_id=${encodeURIComponent(siteId)}`),
           api('/api/backlinks/directories'),
         ]);
+
+        const cfgCount = (chData.channels || []).filter(c => c.configured).length;
+        const autoSyncBadge = document.getElementById('badgeAutoSync');
+        autoSyncBadge.textContent = chData.auto_syndicate_on_publish
+          ? `✅ 发文后全自动同步 (${cfgCount} 个渠道已就绪)`
+          : `⚪ 发文后自动同步已关闭`;
+        autoSyncBadge.className = `badge ${chData.auto_syndicate_on_publish ? 'badge-ok' : 'badge-mock'}`;
+
+        const cronBadge = document.getElementById('badgeAutoCron');
+        cronBadge.textContent = chData.autopilot_enabled ? '✅ 每日自动巡航巡检已开启' : '⚪ 每日自动巡检未开启';
 
         cachedDirectories = dirData.directories || {};
         renderDirectories();
@@ -1360,7 +1402,7 @@
                 </div>
               </td>
             </tr>`).join('')
-          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无靶场，点击上方「🔎 开始挖掘靶场」</td></tr>`;
+          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无靶场，可用「🕵️ 竞品外链透视镜」或「🔎 Dorks 挖靶场」导入</td></tr>`;
 
         const tb = document.getElementById('blToxicBody');
         tb.innerHTML = (toxicData.links || []).length
@@ -1384,6 +1426,117 @@
           : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">暂无审计记录</td></tr>`;
       } catch (err) {
         showToast('加载外链数据失败: ' + err.message, true);
+      }
+    }
+
+    async function pingAllBacklinks() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const btn = document.getElementById('btnPingAssets');
+      btn.disabled = true;
+      btn.textContent = '⏳ 推送中...';
+      try {
+        const res = await api('/api/backlinks/ping-assets', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId }),
+        });
+        showToast(`📡 已向 Ping-O-Matic / WebSub 推送 ${res.pinged} 次促收录信号（存活外链 ${res.total_live_assets} 条）！`);
+      } catch (err) {
+        showToast('促收录推送失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ 一键 Ping 促收录';
+      }
+    }
+
+    async function runCompetitorSpy() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const comp = document.getElementById('blCompDomain').value.trim();
+      const limit = Number(document.getElementById('blCompLimit').value) || 12;
+      if (!comp) return showToast('请先输入竞争对手域名，例如 poki.com', true);
+      const btn = document.getElementById('btnCompSpy');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在透视竞品外链...';
+      try {
+        const res = await api('/api/backlinks/competitor-spy', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, competitor_domain: comp, limit }),
+        });
+        showToast(`🕵️ 竞品 ${res.competitor_domain} 透视完成：抓取 ${res.discovered} 条外链靶场并自动分类入池！`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('竞品透视失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🕵️ 透视竞品外链并导入靶场池';
+      }
+    }
+
+    async function runAutoBrokenHunt() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      const kw = document.getElementById('blHuntKw').value.trim();
+      const btn = document.getElementById('btnAutoHunt');
+      btn.disabled = true;
+      btn.textContent = '⏳ 自动找页+扫死链+抓邮箱...';
+      try {
+        const res = await api('/api/backlinks/auto-broken-hunt', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, keyword: kw || undefined, max_pages: 3 }),
+        });
+        const hits = res.hits || [];
+        const tbody = document.getElementById('blBrokenBody');
+        if (!hits.length) {
+          tbody.innerHTML = `<tr><td colspan="3" style="color:var(--muted);text-align:center;">自动扫描了 ${res.pages_scanned} 个资源页（${res.total_links_checked} 条出站链接），暂未发现死链，可换个行业词再试</td></tr>`;
+          showToast(`已自动扫描 ${res.pages_scanned} 个资源页（${res.total_links_checked} 条链接），未发现死链`);
+          return;
+        }
+        tbody.innerHTML = hits.map(h => {
+          const safeUrl = (h.broken_url || '').replace(/'/g, "\\'");
+          const safeAnchor = (h.anchor_text || h.broken_url || '').replace(/'/g, "\\'");
+          const safePage = (h.source_page || '').replace(/'/g, "\\'");
+          const safeEmail = (h.contact_email || '').replace(/'/g, "\\'");
+          return `
+            <tr>
+              <td>
+                <div style="font-size:0.78rem;word-break:break-all;"><strong>死链:</strong> ${h.broken_url}</div>
+                <div style="font-size:0.74rem;color:var(--muted);">来源页: <a href="${h.source_page}" target="_blank">${h.source_domain}</a> · 邮箱: <strong>${h.contact_email || '未公开'}</strong></div>
+                <div style="font-size:0.74rem;color:var(--muted);">锚文本: ${h.anchor_text || '(无)'}</div>
+              </td>
+              <td><span class="badge badge-err">${h.http_status || '超时'}</span></td>
+              <td>
+                <div class="inline">
+                  <button class="btn btn-success btn-sm" onclick="replaceBrokenLink('${safeAnchor}')">⚡ 替代文</button>
+                  <button class="btn btn-primary btn-sm" onclick="draftBrokenEmail('${safeUrl}', '${safeAnchor}', '${safePage}', '${safeEmail}')">✉️ 提醒信</button>
+                </div>
+              </td>
+            </tr>`;
+        }).join('');
+        showToast(`🎯 全自动狩猎完成：扫描 ${res.pages_scanned} 页，捕获 ${hits.length} 条死链机会！`);
+      } catch (err) {
+        showToast('自动狩猎失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🎯 全自动狩猎死链';
+      }
+    }
+
+    async function runBatchOutreach() {
+      const siteId = document.getElementById('blSiteSelect').value;
+      if (!confirm('确认对靶场池中含有效邮箱的目标自动生成定制外联信并通过 SMTP 批量发送（单批最多 5 封，间隔 2.5 秒防进垃圾箱）？')) return;
+      const btn = document.getElementById('btnBatchOutreach');
+      btn.disabled = true;
+      btn.textContent = '⏳ 批量写信并发送中...';
+      try {
+        const res = await api('/api/backlinks/batch-outreach', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, max_send: 5, send_smtp: true }),
+        });
+        showToast(res.processed ? `🚀 批量外联完成：共处理 ${res.processed} 个目标，成功发送 ${res.sent} 封！` : (res.message || '暂无可发送的含邮箱靶场'));
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('批量发送失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🚀 一键批量写信并 SMTP 发送 (最多5封)';
       }
     }
 
@@ -1420,19 +1573,19 @@
 
       const btn = document.getElementById('btnSyndicateAll');
       btn.disabled = true;
-      btn.textContent = '⏳ 全渠道同步中...';
+      btn.textContent = '⏳ 全渠道同步+Ping中...';
       try {
         const res = await api('/api/backlinks/syndicate-all', {
           method: 'POST',
           body: JSON.stringify({ site_id: siteId, article_id: Number(articleId), anchor_text: anchor || undefined }),
         });
-        showToast(`🌐 已同步 ${res.succeeded}/${res.attempted} 个已配置渠道并记入外链台账！`);
+        showToast(`🌐 已同步 ${res.succeeded}/${res.attempted} 个已配置渠道，并触发 ${res.pinged || 0} 次促收录 Ping！`);
         await loadAllBacklinkViews();
       } catch (err) {
         showToast('一键同步失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🌐 一键同步全部已配渠道';
+        btn.textContent = '🌐 一键同步全部已配渠道 + Ping';
       }
     }
 
@@ -1448,11 +1601,12 @@
           method: 'POST',
           body: JSON.stringify({ page_url: pageUrl, max_links: 35 }),
         });
+        const checkedCount = res.checked_count ?? res.total_outbound_checked ?? 0;
         const items = res.broken_links || [];
         const tbody = document.getElementById('blBrokenBody');
         if (!items.length) {
-          tbody.innerHTML = `<tr><td colspan="3" style="color:var(--muted);text-align:center;">已检查 ${res.total_outbound_checked} 条出站链接，未发现死链</td></tr>`;
-          showToast(`扫描完成（共检 ${res.total_outbound_checked} 条出站链接，未发现 404 死链）`);
+          tbody.innerHTML = `<tr><td colspan="3" style="color:var(--muted);text-align:center;">已检查 ${checkedCount} 条出站链接，未发现死链</td></tr>`;
+          showToast(`扫描完成（共检 ${checkedCount} 条出站链接，未发现 404 死链）`);
           return;
         }
         tbody.innerHTML = items.map(item => {
@@ -1473,12 +1627,12 @@
               </td>
             </tr>`;
         }).join('');
-        showToast(`🎯 发现 ${items.length} 条死链（共检 ${res.total_outbound_checked} 条出站链接）！`);
+        showToast(`🎯 发现 ${items.length} 条死链（共检 ${checkedCount} 条出站链接）！`);
       } catch (err) {
         showToast('扫描失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🔍 扫描死链';
+        btn.textContent = '🔍 单页扫描';
       }
     }
 
@@ -1497,7 +1651,7 @@
       }
     }
 
-    async function draftBrokenEmail(brokenUrl, anchorText) {
+    async function draftBrokenEmail(brokenUrl, anchorText, sourcePage = '', contactEmail = '') {
       const siteId = document.getElementById('blSiteSelect').value;
       showToast('🤖 DeepSeek 正在撰写高回复率死链提醒信...');
       try {
@@ -1505,12 +1659,12 @@
           method: 'POST',
           body: JSON.stringify({
             site_id: siteId,
-            page_url: lastBrokenPageUrl,
+            page_url: sourcePage || lastBrokenPageUrl,
             broken_url: brokenUrl,
             anchor_text: anchorText,
           }),
         });
-        showDraftBox({ subject: res.subject, body: res.body });
+        showDraftBox({ subject: res.subject, body: res.body, to: contactEmail });
         showToast('✅ 死链提醒信已生成！');
       } catch (err) {
         showToast('生成失败: ' + err.message, true);

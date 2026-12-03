@@ -117,3 +117,21 @@ def test_backlinks_broken_links():
     assert body["broken_count"] >= 1
     assert body["broken_links"][0]["http_status"] in (404, 410)
 
+
+def test_backlinks_competitor_spy_and_auto_hunt():
+    spy = client.post(
+        "/backlinks/competitor-spy",
+        json={"competitor_domain": "poki.com", "limit": 5, "mock": True},
+    )
+    assert spy.status_code == 200
+    assert len(spy.json()["prospects"]) >= 2
+
+    hunt = client.post(
+        "/backlinks/auto-broken-hunt",
+        json={"keyword": "steel warehouse", "max_pages": 2, "mock": True},
+    )
+    assert hunt.status_code == 200
+    assert len(hunt.json()["hits"]) >= 1
+    assert hunt.json()["hits"][0]["contact_email"] != ""
+
+

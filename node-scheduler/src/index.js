@@ -15,6 +15,7 @@ import { startGenerateWorker } from './workers/generateWorker.js';
 import { startPublishWorker } from './workers/publishWorker.js';
 import { createApiRouter } from './routes/api.js';
 import { startCronJobs } from './scheduler/cron.js';
+import { buildBacklinkRssFeed } from './backlinks/indexer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_INDEX = path.join(__dirname, 'public', 'index.html');
@@ -95,6 +96,16 @@ async function main() {
 
   app.get('/downloads/seo-ingest.php', basicAuthMiddleware, (req, res) => {
     res.download(PUBLIC_STATIC_BRIDGE, 'seo-ingest.php');
+  });
+
+  // Public RSS 2.0 Backlink Discovery Feeds (for search engine crawlers & Ping-O-Matic)
+  app.get(['/feeds/backlinks.xml', '/feeds/backlinks/:siteId.xml'], (req, res) => {
+    const siteId = req.params.siteId || undefined;
+    const assets = store.listBacklinkAssets({ siteId, limit: 100 });
+    const proto = req.headers['x-forwarded-proto'] || req.protocol;
+    const feedUrl = `${proto}://${req.get('host')}${req.originalUrl}`;
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.send(buildBacklinkRssFeed({ assets, siteId: siteId || 'all', feedUrl }));
   });
 
   // Bull Board UI behind Basic Auth

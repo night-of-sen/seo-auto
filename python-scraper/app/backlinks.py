@@ -564,3 +564,314 @@ async def scan_broken_outbound_links(req: BrokenScanRequest) -> BrokenScanRespon
             broken_count=len(broken),
             broken_links=broken,
         )
+
+
+# --- Competitor Backlink Spy ---
+class CompetitorSpyRequest(BaseModel):
+    competitor_domain: str = Field(..., min_length=3, max_length=200)
+    language_code: str = Field(default="en")
+    limit: int = Field(default=12, ge=1, le=30)
+    mock: Optional[bool] = None
+
+
+class CompetitorSpyResponse(BaseModel):
+    competitor_domain: str
+    source: str  # dataforseo_backlinks | dataforseo_serp_mentions | mock
+    cost_usd: float = 0.0
+    prospects: List[BacklinkProspect] = Field(default_factory=list)
+
+
+def _classify_competitor_ref(url: str, title: str, snippet: str) -> str:
+    blob = f"{url} {title} {snippet}".lower()
+    if any(k in blob for k in ("directory", "submit", "listing", "alternatives", "alternativeto", "capterra", "g2.com", "thomasnet", "toolify", "saashub")):
+        return "competitor_directory"
+    if any(k in blob for k in ("resources", "useful-links", "bookmarks", "awesome-", "curated", "top-10", "best-")):
+        return "competitor_resource"
+    if any(k in blob for k in ("forum", "reddit", "quora", "community", "discuss", "board", "thread")):
+        return "competitor_community"
+    if any(k in blob for k in ("write-for-us", "guest", "contributor", "blog", "article", "news", "review")):
+        return "competitor_editorial"
+    return "competitor_mention"
+
+
+async def spy_competitor_backlinks(req: CompetitorSpyRequest) -> CompetitorSpyResponse:
+    """Spy on a competitor's referring pages via DataForSEO Backlinks API with automatic SERP mention fallback."""
+    comp_dom = _extract_domain(req.competitor_domain)
+    if not comp_dom:
+        raise ValueError("Invalid competitor_domain")
+
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    if use_mock:
+        return CompetitorSpyResponse(
+            competitor_domain=comp_dom,
+            source="mock",
+            cost_usd=0.0,
+            prospects=[
+                BacklinkProspect(
+                    source_url=f"https://industry-directory.example/list/{comp_dom.split('.')[0]}",
+                    source_domain="industry-directory.example",
+                    page_title=f"Top Alternatives & Suppliers like {comp_dom}",
+                    page_excerpt=f"Curated directory listing featuring {comp_dom} and similar providers.",
+                    discovery_type="competitor_directory",
+                    cms_fingerprint="WordPress",
+                    contact_email="editor@industry-directory.example",
+                    relevance_score=88,
+                ),
+                BacklinkProspect(
+                    source_url="https://trade-resources.example/useful-links",
+                    source_domain="trade-resources.example",
+                    page_title="2026 Industry Resource Guide",
+                    page_excerpt=f"Recommended tools and partners including {comp_dom}.",
+                    discovery_type="competitor_resource",
+                    cms_fingerprint="Custom/HTML",
+                    contact_email="info@trade-resources.example",
+                    relevance_score=82,
+                ),
+            ],
+        )
+
+    if not settings.dataforseo_login or not settings.dataforseo_password:
+        raise ValueError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are required for competitor spy")
+
+    auth = (settings.dataforseo_login, settings.dataforseo_password)
+    raw_items = []
+    source_used = "dataforseo_backlinks"
+    total_cost = 0.0
+
+    async with httpx.AsyncClient(timeout=28.0) as client:
+        # Tier 1: Try DataForSEO Backlinks Live API (if enabled on user's DataForSEO account)
+        try:
+            bl_resp = await client.post(
+                f"{settings.dataforseo_base_url}/backlinks/backlinks/live",
+                auth=auth,
+                json=[
+                    {
+                        "target": comp_dom,
+                        "mode": "as_is",
+                        "limit": req.limit * 2,
+                        "include_subdomains": True,
+                        "backlinks_status_type": "live",
+                        "order_by": ["domain_from_rank,desc"],
+                    }
+                ],
+            )
+            if bl_resp.status_code == 200:
+                bl_data = bl_resp.json()
+                total_cost += float(bl_data.get("cost") or 0.0)
+                task = (bl_data.get("tasks") or [{}])[0]
+                if task.get("status_code") == 20000:
+                    items = ((task.get("result") or [{}])[0]).get("items") or []
+                    for it in items:
+                        u = it.get("url_from") or ""
+                        dom = _extract_domain(u)
+                        if not dom or dom == comp_dom or any(dom == ex or dom.endswith("." + ex) for ex in EXCLUDED_DOMAINS):
+                            continue
+                        raw_items.append(
+                            {
+                                "url": u,
+                                "domain": dom,
+                                "title": it.get("page_from_title") or dom,
+                                "snippet": f"DR/Rank: {it.get('domain_from_rank', 0)} | Anchor: {it.get('anchor') or '(none)'} | {'Dofollow' if it.get('dofollow') else 'Nofollow'}",
+                                "rank_hint": int(it.get("domain_from_rank") or 60),
+                            }
+                        )
+        except Exception:
+            pass
+
+        # Tier 2: Automatic fallback to DataForSEO SERP citation/mention search (works on every DataForSEO account)
+        if not raw_items:
+            source_used = "dataforseo_serp_mentions"
+            brand_stem = comp_dom.split(".")[0]
+            queries = [
+                f'"{comp_dom}" -site:{comp_dom}',
+                f'"{brand_stem}" (alternatives OR directory OR review OR resources) -site:{comp_dom}',
+            ]
+            seen_doms = set()
+            for q in queries:
+                if len(raw_items) >= req.limit:
+                    break
+                serp_resp = await client.post(
+                    f"{settings.dataforseo_base_url}/serp/google/organic/live/advanced",
+                    auth=auth,
+                    json=[
+                        {
+                            "keyword": q,
+                            "location_code": settings.dataforseo_location_code,
+                            "language_code": req.language_code or "en",
+                            "depth": 20,
+                        }
+                    ],
+                )
+                if serp_resp.status_code != 200:
+                    continue
+                serp_data = serp_resp.json()
+                total_cost += float(serp_data.get("cost") or 0.0)
+                task = (serp_data.get("tasks") or [{}])[0]
+                items = ((task.get("result") or [{}])[0]).get("items") or []
+                for it in items:
+                    if it.get("type") != "organic":
+                        continue
+                    u = it.get("url") or ""
+                    dom = _extract_domain(u)
+                    if not dom or dom == comp_dom or dom in seen_doms:
+                        continue
+                    if any(dom == ex or dom.endswith("." + ex) for ex in EXCLUDED_DOMAINS):
+                        continue
+                    seen_doms.add(dom)
+                    raw_items.append(
+                        {
+                            "url": u,
+                            "domain": dom,
+                            "title": it.get("title") or dom,
+                            "snippet": it.get("description") or "",
+                            "rank_hint": 72,
+                        }
+                    )
+                    if len(raw_items) >= req.limit:
+                        break
+
+        # Deduplicate by domain and enrich top pages concurrently
+        deduped = []
+        seen = set()
+        for r in raw_items:
+            if r["domain"] in seen:
+                continue
+            seen.add(r["domain"])
+            deduped.append(r)
+            if len(deduped) >= req.limit:
+                break
+
+        sem = asyncio.Semaphore(5)
+
+        async def _enrich_one(r):
+            async with sem:
+                cms, email = "Unknown", ""
+                try:
+                    page_resp = await client.get(
+                        r["url"],
+                        headers={"User-Agent": settings.user_agent},
+                        follow_redirects=True,
+                        timeout=7.0,
+                    )
+                    if page_resp.status_code == 200:
+                        html = page_resp.text[:250_000]
+                        cms = _detect_cms(html)
+                        email = _extract_email(html)
+                except Exception:
+                    pass
+
+                cat = _classify_competitor_ref(r["url"], r["title"], r["snippet"])
+                score = min(99, max(50, int(r["rank_hint"]) + (10 if email else 0)))
+                return BacklinkProspect(
+                    source_url=r["url"],
+                    source_domain=r["domain"],
+                    page_title=r["title"][:200],
+                    page_excerpt=r["snippet"][:300],
+                    discovery_type=cat,
+                    cms_fingerprint=cms,
+                    contact_email=email,
+                    relevance_score=score,
+                )
+
+        prospects = await asyncio.gather(*[_enrich_one(r) for r in deduped])
+
+    return CompetitorSpyResponse(
+        competitor_domain=comp_dom,
+        source=source_used,
+        cost_usd=round(total_cost, 5),
+        prospects=list(prospects),
+    )
+
+
+# --- Auto Broken-Link Hunt (Keyword -> Resource Pages -> Dead Outbound Links + Contact Emails) ---
+class AutoBrokenHuntRequest(BaseModel):
+    keyword: str = Field(..., min_length=2, max_length=200)
+    language_code: str = Field(default="en")
+    max_pages: int = Field(default=3, ge=1, le=6)
+    max_links_per_page: int = Field(default=25, ge=5, le=45)
+    mock: Optional[bool] = None
+
+
+class AutoBrokenHit(BaseModel):
+    source_page: str
+    source_domain: str
+    contact_email: str = ""
+    broken_url: str
+    anchor_text: str = ""
+    http_status: int = 0
+    reason: str = ""
+
+
+class AutoBrokenHuntResponse(BaseModel):
+    keyword: str
+    pages_scanned: int = 0
+    total_links_checked: int = 0
+    hits: List[AutoBrokenHit] = Field(default_factory=list)
+
+
+async def auto_hunt_broken_links(req: AutoBrokenHuntRequest) -> AutoBrokenHuntResponse:
+    """One-click Broken Link Hijacking: discover resource pages for keyword, scan outbound dead links, and grab owner email."""
+    use_mock = settings.mock_mode if req.mock is None else req.mock
+    if use_mock:
+        return AutoBrokenHuntResponse(
+            keyword=req.keyword,
+            pages_scanned=2,
+            total_links_checked=34,
+            hits=[
+                AutoBrokenHit(
+                    source_page="https://industry-hub.example/resources",
+                    source_domain="industry-hub.example",
+                    contact_email="editor@industry-hub.example",
+                    broken_url="https://defunct-site.example/old-guide",
+                    anchor_text=f"{req.keyword} complete guide",
+                    http_status=404,
+                    reason="HTTP 404",
+                ),
+            ],
+        )
+
+    disc = await discover_live_prospects(
+        keyword=req.keyword,
+        mode="resource_page",
+        location_code=settings.dataforseo_location_code,
+        language_code=req.language_code or "en",
+        limit=req.max_pages,
+    )
+
+    hits: List[AutoBrokenHit] = []
+    total_checked = 0
+    pages_scanned = 0
+
+    for p in disc.prospects[: req.max_pages]:
+        try:
+            scan = await scan_broken_outbound_links(
+                BrokenScanRequest(
+                    page_url=p.source_url,
+                    max_links=req.max_links_per_page,
+                    mock=False,
+                )
+            )
+            pages_scanned += 1
+            total_checked += scan.checked_count
+            for b in scan.broken_links:
+                hits.append(
+                    AutoBrokenHit(
+                        source_page=p.source_url,
+                        source_domain=p.source_domain,
+                        contact_email=p.contact_email or "",
+                        broken_url=b.broken_url,
+                        anchor_text=b.anchor_text,
+                        http_status=b.http_status,
+                        reason=b.reason,
+                    )
+                )
+        except Exception:
+            continue
+
+    return AutoBrokenHuntResponse(
+        keyword=req.keyword,
+        pages_scanned=pages_scanned,
+        total_links_checked=total_checked,
+        hits=hits,
+    )
+
