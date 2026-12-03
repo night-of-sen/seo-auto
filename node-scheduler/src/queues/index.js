@@ -4,6 +4,8 @@ export const QUEUE_NAMES = {
   SCRAPE: 'seo-scrape',
   GENERATE: 'seo-generate',
   PUBLISH: 'seo-publish',
+  FISSION: 'social-fission',
+  HEAL: 'seo-heal',
 };
 
 export function createQueues(connection) {
@@ -39,5 +41,23 @@ export function createQueues(connection) {
     },
   });
 
-  return { scrapeQueue, generateQueue, publishQueue };
+  const fissionQueue = new Queue(QUEUE_NAMES.FISSION, {
+    connection,
+    defaultJobOptions: {
+      ...defaultJobOptions,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+    },
+  });
+
+  const healQueue = new Queue(QUEUE_NAMES.HEAL, {
+    connection,
+    defaultJobOptions: {
+      ...defaultJobOptions,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
+    },
+  });
+
+  return { scrapeQueue, generateQueue, publishQueue, fissionQueue, healQueue };
 }

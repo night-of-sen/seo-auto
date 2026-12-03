@@ -107,6 +107,7 @@ export async function runCommunityRadarForSite({ store, site, keywords = [], min
   return {
     site_id: site.id,
     scanned: posts.length,
+    source_breakdown: resp.data?.source_breakdown || {},
     new_high_intent_leads: savedLeads.length,
     leads: savedLeads,
   };

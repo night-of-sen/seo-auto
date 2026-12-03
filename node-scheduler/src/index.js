@@ -13,6 +13,7 @@ import { createQueues } from './queues/index.js';
 import { startScrapeWorker } from './workers/scrapeWorker.js';
 import { startGenerateWorker } from './workers/generateWorker.js';
 import { startPublishWorker } from './workers/publishWorker.js';
+import { startAutonomousWorkers } from './workers/autonomousWorker.js';
 import { createApiRouter } from './routes/api.js';
 import { startCronJobs } from './scheduler/cron.js';
 import { buildBacklinkRssFeed } from './backlinks/indexer.js';
@@ -49,7 +50,7 @@ async function main() {
   });
 
   const queueConn = createRedisConnection('queues');
-  const { scrapeQueue, generateQueue, publishQueue } = createQueues(queueConn);
+  const { scrapeQueue, generateQueue, publishQueue, fissionQueue, healQueue } = createQueues(queueConn);
 
   const scrapeWorker = startScrapeWorker({
     connection: createRedisConnection('scrape-worker'),
@@ -63,6 +64,12 @@ async function main() {
   });
   const publishWorker = startPublishWorker({
     connection: createRedisConnection('publish-worker'),
+    store,
+    fissionQueue,
+    healQueue,
+  });
+  const autonomousWorkers = startAutonomousWorkers({
+    connection: createRedisConnection('autonomous-workers'),
     store,
   });
 
@@ -116,6 +123,8 @@ async function main() {
       new BullMQAdapter(scrapeQueue),
       new BullMQAdapter(generateQueue),
       new BullMQAdapter(publishQueue),
+      new BullMQAdapter(fissionQueue),
+      new BullMQAdapter(healQueue),
     ],
     serverAdapter,
   });
@@ -140,9 +149,12 @@ async function main() {
       scrapeWorker.close(),
       generateWorker.close(),
       publishWorker.close(),
+      autonomousWorkers.close(),
       scrapeQueue.close(),
       generateQueue.close(),
       publishQueue.close(),
+      fissionQueue.close(),
+      healQueue.close(),
     ]);
     queueConn.disconnect();
     store.close();

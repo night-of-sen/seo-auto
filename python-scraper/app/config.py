@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     mock_mode: bool = True
     dataforseo_login: str = ""
     dataforseo_password: str = ""
+    dataforseo_base_url: str = "https://api.dataforseo.com/v3"
     dataforseo_location_code: int = 2840
     dataforseo_language_code: str = "en"
     scraper_max_competitors: int = 5

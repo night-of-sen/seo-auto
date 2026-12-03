@@ -9,10 +9,8 @@ import { sendFailureAlert } from '../notify/notifier.js';
 import { renderArticleHtml, injectInlineImage } from '../templates/renderer.js';
 import { autoSyndicateArticle } from '../backlinks/syndicator.js';
 import { pingBacklinkUrls } from '../backlinks/indexer.js';
-import { runFissionForArticle } from '../autonomous/fission.js';
-import { runAutoSiloForArticle } from '../autonomous/healer.js';
 
-export function startPublishWorker({ connection, store }) {
+export function startPublishWorker({ connection, store, fissionQueue = null, healQueue = null }) {
   const worker = new Worker(
     QUEUE_NAMES.PUBLISH,
     async (job) => {
@@ -112,46 +110,13 @@ export function startPublishWorker({ connection, store }) {
         }
       }
 
-      // Step 5: Auto 1-to-N Social Content Fission (non-blocking)
-      let fissionsCount = 0;
-      if (
-        config.autonomous.autoFissionOnPublish &&
-        (result.status || row.publish_status) === 'publish' &&
-        result.publishedUrl
-      ) {
-        try {
-          const created = await runFissionForArticle({
-            store,
-            site,
-            articleId,
-            article,
-            publishedUrl: result.publishedUrl,
-          });
-          fissionsCount = created.length;
-        } catch (fErr) {
-          logger.warn('Auto-fission failed (non-blocking)', { articleId, err: fErr.message });
-        }
+      // Step 5 & 6: Emit Event-Driven BullMQ jobs for Social Fission & Auto-Silo (zero blocking!)
+      const isLivePublish = (result.status || row.publish_status) === 'publish' && result.publishedUrl;
+      if (isLivePublish && config.autonomous.autoFissionOnPublish && fissionQueue) {
+        await fissionQueue.add('article-fission', { articleId }, { jobId: `fission-${articleId}-${Date.now()}` }).catch(() => {});
       }
-
-      // Step 6: Auto-Silo Internal Linking into up to 3 older same-site articles (non-blocking)
-      let siloUpdated = 0;
-      if (
-        config.autonomous.autoSiloOnPublish &&
-        (result.status || row.publish_status) === 'publish' &&
-        result.publishedUrl
-      ) {
-        try {
-          const siloRes = await runAutoSiloForArticle({
-            store,
-            site,
-            newArticleId: articleId,
-            newArticle: article,
-            publishedUrl: result.publishedUrl,
-          });
-          siloUpdated = siloRes.updated || 0;
-        } catch (sErr) {
-          logger.warn('Auto-silo failed (non-blocking)', { articleId, err: sErr.message });
-        }
+      if (isLivePublish && config.autonomous.autoSiloOnPublish && healQueue) {
+        await healQueue.add('auto-silo', { action: 'auto_silo', articleId }, { jobId: `silo-${articleId}-${Date.now()}` }).catch(() => {});
       }
 
       logger.info('Article published successfully', {
@@ -161,12 +126,10 @@ export function startPublishWorker({ connection, store }) {
         featuredImage: Boolean(featuredImage?.url),
         indexedStatus: indexResult.status,
         autoBacklinks: backlinkSummary?.succeeded || 0,
-        fissionsCount,
-        siloUpdated,
         mockMode: result.mockMode,
       });
 
-      return { ...result, indexedStatus: indexResult.status, autoBacklinks: backlinkSummary?.succeeded || 0, fissionsCount, siloUpdated };
+      return { ...result, indexedStatus: indexResult.status, autoBacklinks: backlinkSummary?.succeeded || 0 };
     },
     {
       connection,

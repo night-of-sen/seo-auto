@@ -831,21 +831,21 @@
       </section>
 
       <div class="grid-2">
-        <!-- Phase 2: Omni-Channel 1-to-N Social Fission -->
+        <!-- Phase 2: Omni-Channel 1-to-N Social Fission + Direct Video Production -->
         <section class="card" style="margin-bottom:0;">
-          <h2><span>⚡ 1 变 N 社媒裂变工厂（X / LinkedIn / 30s 短视频脚本）</span></h2>
-          <label>选择已发布文章（发文时已自动裂变，也可手动对历史文章补生成）</label>
+          <h2><span>⚡ 1 变 N 社媒裂变 &amp; 短视频直出工厂</span></h2>
+          <label>选择已发布文章（发文时通过 BullMQ 自动裂变，视频脚本可直接点「🎬 制作视频」）</label>
           <div class="inline">
             <select id="autoArticleSelect" style="flex:1;"></select>
             <button id="btnGenFission" class="btn btn-primary" onclick="runManualFission()">⚡ 立即 1 变 3 裂变</button>
           </div>
-          <div class="table-wrap" style="max-height:320px;overflow-y:auto;margin-top:12px;">
+          <div class="table-wrap" style="max-height:360px;overflow-y:auto;margin-top:12px;">
             <table>
               <thead>
                 <tr>
                   <th>平台</th>
-                  <th>裂变内容预览</th>
-                  <th>操作</th>
+                  <th>裂变内容 / 生成的视频预览</th>
+                  <th>快捷操作</th>
                 </tr>
               </thead>
               <tbody id="autoFissionsBody">
@@ -855,39 +855,67 @@
           </div>
         </section>
 
-        <!-- Phase 1: Auto-Silo & Self-Healing SEO -->
+        <!-- Phase 1A: Bidirectional Auto-Silo Internal Linking + Logs -->
         <section class="card" style="margin-bottom:0;">
-          <h2><span>🩹 自愈型 SEO &amp; 全站语义内链自动编织</span></h2>
-          <label>选择已发布文章执行「自动给老文章补内链」或「对照最新 Top3 竞品自愈翻新」</label>
+          <h2><span>🕸 全站语义内链自动编织（双向 Auto-Silo）</span></h2>
+          <label>选择已发布文章：自动向同站最相关老文章注入指向它的内链，并同步补齐本文关联内链</label>
           <div class="inline" style="margin-bottom:10px;">
             <select id="healArticleSelect" style="flex:1;"></select>
-            <button id="btnRunSilo" class="btn btn-ghost btn-sm" onclick="runManualSilo()">🕸 自动补内链</button>
-            <button id="btnRunHeal" class="btn btn-success btn-sm" onclick="runManualHeal()">🩹 自愈翻新</button>
+            <button id="btnRunSilo" class="btn btn-primary" onclick="runManualSilo()">🕸 立即双向补内链</button>
           </div>
           <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
             <table>
               <thead>
                 <tr>
                   <th>动作</th>
-                  <th>摘要</th>
+                  <th>执行摘要</th>
                   <th>时间</th>
                 </tr>
               </thead>
               <tbody id="autoHealLogsBody">
-                <tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无自愈与内链记录</td></tr>
+                <tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无内链与自愈记录</td></tr>
               </tbody>
             </table>
           </div>
         </section>
       </div>
 
-      <!-- Phase 3: Zero-Ban High-Intent Community Radar -->
+      <!-- Phase 1B: Diagnose-First Self-Healing SEO -->
       <section class="card" style="margin-top:18px;">
         <h2>
-          <span>📡 零封号高意图社区雷达（Reddit 买方提问监控 → Telegram/飞书秒推）</span>
+          <span>🩺 自愈型 SEO：先诊断页面数据 / GSC 衰退，再有选择地翻新</span>
+          <div class="inline">
+            <button id="btnDiagnoseSite" class="btn btn-primary btn-sm" onclick="runHealDiagnose()">🩺 第一步：检测全站页面数据</button>
+            <button id="btnHealSelected" class="btn btn-success btn-sm" onclick="runSelectiveHeal()">🩹 第二步：翻新选中页面</button>
+          </div>
+        </h2>
+        <div id="healGscBanner" class="hint" style="margin-bottom:10px;">点击「🩺 第一步：检测全站页面数据」查看每篇文章的字数、内链数、FAQ、文章年龄及 GSC 曝光/排名衰退情况，再按需勾选翻新。</div>
+        <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>选</th>
+                <th>页面标题 / URL</th>
+                <th>内容体检（字数 / 内链 / FAQ / 天数）</th>
+                <th>GSC 表现（14天）</th>
+                <th>健康分 &amp; 诊断问题</th>
+                <th>单篇操作</th>
+              </tr>
+            </thead>
+            <tbody id="healDiagnoseBody">
+              <tr><td colspan="6" style="color:var(--muted);text-align:center;">点击上方「🩺 第一步：检测全站页面数据」开始诊断</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Phase 3: Zero-Ban High-Intent Community Radar (Reddit + Quora + Ask HN) -->
+      <section class="card" style="margin-top:18px;">
+        <h2>
+          <span>📡 零封号高意图社区雷达（Reddit / Quora 买方提问监控 → Telegram/飞书秒推）</span>
           <div class="inline">
             <input id="radarKwInput" placeholder="自定义监测词（逗号分隔，留空用站点种子词）" style="width:280px;" />
-            <button id="btnRunRadar" class="btn btn-primary btn-sm" onclick="runCommunityRadar()">📡 立即扫描买方提问</button>
+            <button id="btnRunRadar" class="btn btn-primary btn-sm" onclick="runCommunityRadar()">📡 立即扫描 Reddit / Quora</button>
           </div>
         </h2>
         <div class="table-wrap">
@@ -895,7 +923,7 @@
             <thead>
               <tr>
                 <th>意向分</th>
-                <th>社区 / 买方原帖</th>
+                <th>平台 / 买方原帖</th>
                 <th>DeepSeek 拟人回复草稿（零硬广）</th>
                 <th>状态 / 操作</th>
               </tr>
@@ -1427,10 +1455,11 @@
         const sw = ov.switches || {};
         document.getElementById('autoSwitchesBar').innerHTML = [
           ['发文自动发外链', sw.auto_syndicate],
-          ['发文自动 1变3 裂变', sw.auto_fission],
-          ['发文自动编织内链', sw.auto_silo],
-          ['6h Reddit 买方雷达', sw.community_radar],
-          ['每周自愈翻新', sw.seo_heal],
+          ['BullMQ 1变3 裂变', sw.auto_fission],
+          ['BullMQ 自动内链', sw.auto_silo],
+          ['Reddit/Quora 雷达', sw.community_radar],
+          ['GSC 实时数据', sw.gsc_configured],
+          ['视频直出 API', Boolean(sw.video_provider_ready)],
         ].map(([label, on]) => `<span class="badge ${on ? 'badge-ok' : 'badge-mock'}">${on ? '✅' : '⚪'} ${label}</span>`).join('');
 
         const artOpts = (arts.articles || []).map(a => `<option value="${a.id}">#${a.id} ${a.keyword}</option>`).join('') || '<option value="">暂无已发布文章</option>';
@@ -1440,12 +1469,33 @@
         cachedFissions = fis.fissions || [];
         const fb = document.getElementById('autoFissionsBody');
         fb.innerHTML = cachedFissions.length
-          ? cachedFissions.map((f, i) => `
-            <tr>
-              <td><span class="badge badge-run">${f.platform}</span><div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">${f.status}</div></td>
-              <td><div style="font-size:0.78rem;white-space:pre-wrap;max-height:110px;overflow-y:auto;">${(f.content || '').replace(/</g, '&lt;')}</div></td>
-              <td><button class="btn btn-ghost btn-sm" onclick="copyRawText(cachedFissions[${i}].content)">📋 复制</button></td>
-            </tr>`).join('')
+          ? cachedFissions.map((f, i) => {
+              const isVideo = f.platform === 'video_script';
+              const isX = f.platform === 'x_thread';
+              const videoPlayer = isVideo && f.published_url
+                ? `<div style="margin-top:8px;"><video src="${f.published_url}" controls style="width:100%;max-height:180px;border-radius:6px;background:#000;"></video></div>`
+                : '';
+              const firstTweet = encodeURIComponent((f.content || '').split(/\n\n/)[0].slice(0, 270));
+              const actionBtn = isVideo
+                ? `<button class="btn btn-success btn-sm" onclick="produceVideoFromFission(${f.id}, this)">🎬 ${f.published_url ? '重新生成视频' : '一键制作视频'}</button>`
+                : isX
+                ? `<a href="https://twitter.com/intent/tweet?text=${firstTweet}" target="_blank" class="btn btn-primary btn-sm">↗ 去 X 发布</a>`
+                : '';
+              return `
+                <tr>
+                  <td><span class="badge badge-run">${f.platform}</span><div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">${f.status}</div></td>
+                  <td>
+                    <div style="font-size:0.78rem;white-space:pre-wrap;max-height:110px;overflow-y:auto;">${(f.content || '').replace(/</g, '&lt;')}</div>
+                    ${videoPlayer}
+                  </td>
+                  <td>
+                    <div class="inline" style="flex-direction:column;align-items:stretch;">
+                      ${actionBtn}
+                      <button class="btn btn-ghost btn-sm" onclick="copyRawText(cachedFissions[${i}].content)">📋 复制</button>
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')
           : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无裂变资产，发文时自动生成或点上方「⚡ 立即 1 变 3 裂变」</td></tr>`;
 
         const hb = document.getElementById('autoHealLogsBody');
@@ -1465,7 +1515,7 @@
             <tr>
               <td><span class="badge ${ld.intent_score >= 80 ? 'badge-ok' : 'badge-run'}">${ld.intent_score} 分</span></td>
               <td>
-                <div style="font-size:0.74rem;color:var(--muted);">${ld.subreddit || ld.platform}</div>
+                <div style="font-size:0.74rem;color:var(--muted);"><span class="badge badge-run" style="margin-right:4px;">${ld.platform || 'reddit'}</span>${ld.subreddit || ''}</div>
                 <a href="${ld.post_url}" target="_blank"><strong>${ld.title}</strong></a>
               </td>
               <td><div style="font-size:0.78rem;white-space:pre-wrap;max-height:100px;overflow-y:auto;">${(ld.suggested_reply || '').replace(/</g, '&lt;')}</div></td>
@@ -1476,9 +1526,33 @@
                 </div>
               </td>
             </tr>`).join('')
-          : `<tr><td colspan="4" style="color:var(--muted);text-align:center;">暂无高意图买方提问，点击右上角「📡 立即扫描买方提问」</td></tr>`;
+          : `<tr><td colspan="4" style="color:var(--muted);text-align:center;">暂无高意图买方提问，点击右上角「📡 立即扫描 Reddit / Quora」</td></tr>`;
       } catch (err) {
         showToast('加载自治数据失败: ' + err.message, true);
+      }
+    }
+
+    async function produceVideoFromFission(fissionId, btnEl) {
+      const orig = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = '⏳ 生成视频中...';
+      try {
+        const res = await api(`/api/autonomous/fissions/${fissionId}/produce-video`, { method: 'POST', body: JSON.stringify({}) });
+        if (res.needs_provider_config) {
+          // Guide user seamlessly into Tab 3 Video Studio with visual prompt pre-filled!
+          document.getElementById('vidPrompt').value = res.extracted_prompt || '';
+          const mediaTabBtn = document.querySelectorAll('.tab-btn')[2];
+          switchTab('media', mediaTabBtn);
+          showToast('🎬 已从脚本自动提取视频 Prompt 并填入工作室！在 .env 配置 REPLICATE_API_TOKEN 或 RUNWAY_API_KEY 后即可一键全自动直出视频。');
+          return;
+        }
+        showToast(`🎬 视频已通过 ${res.provider} 生成完成！可直接预览或前往工作室查看。`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('视频生成失败: ' + err.message, true);
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = orig;
       }
     }
 
@@ -1508,34 +1582,106 @@
       if (!articleId) return showToast('请先选择一篇已发布文章', true);
       const btn = document.getElementById('btnRunSilo');
       btn.disabled = true;
-      btn.textContent = '⏳ 匹配中...';
+      btn.textContent = '⏳ 双向编织中...';
       try {
         const res = await api(`/api/autonomous/silo/${articleId}`, { method: 'POST' });
-        showToast(`🕸 自动内链完成：已向 ${res.updated} 篇语义最相关的老文章注入上下文内链！`);
+        const detail = `老→新 ${res.old_to_new || 0} 篇，新→全站 ${res.new_to_old || 0} 条` +
+          (res.already_linked ? `（跳过已含该链 ${res.already_linked} 篇）` : '') +
+          (res.errors?.length ? ` · 异常: ${res.errors[0]}` : '');
+        showToast(`🕸 双向内链完成（共更新 ${res.updated} 处）：${detail}`, res.updated === 0 && res.errors?.length > 0);
         await loadAutonomousAll();
       } catch (err) {
         showToast('自动补内链失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🕸 自动补内链';
+        btn.textContent = '🕸 立即双向补内链';
       }
     }
 
-    async function runManualHeal() {
-      const articleId = document.getElementById('healArticleSelect').value;
-      if (!articleId) return showToast('请先选择一篇已发布文章', true);
-      const btn = document.getElementById('btnRunHeal');
+    async function runHealDiagnose() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const btn = document.getElementById('btnDiagnoseSite');
       btn.disabled = true;
-      btn.textContent = '⏳ 抓竞品+翻新中...';
+      btn.textContent = '⏳ 正在检测全站页面...';
       try {
-        const res = await api(`/api/autonomous/heal/${articleId}`, { method: 'POST' });
-        showToast(`🩹 自愈翻新完成并覆写发布！${res.summary}`);
-        await loadAutonomousAll();
+        const res = await api('/api/autonomous/heal/diagnose', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId }),
+        });
+        const banner = document.getElementById('healGscBanner');
+        banner.textContent = res.gsc_configured
+          ? (res.gsc_error
+              ? `⚠️ GSC 已配置但拉取受限 (${res.gsc_error})，当前已基于实测内容体检完成 ${res.total_pages} 页诊断（建议翻新 ${res.needs_heal_count} 页）`
+              : `✅ 已拉取 Google Search Console 14天实测数据 + 页面体检：共 ${res.total_pages} 页，其中 ${res.needs_heal_count} 页建议翻新`)
+          : `ℹ️ 当前基于实测页面体检诊断 ${res.total_pages} 页（建议翻新 ${res.needs_heal_count} 页）。如需叠加 GSC 曝光/排名下滑监测，在 .env 填入 GSC_CLIENT_EMAIL 与 GSC_PRIVATE_KEY 即可。`;
+
+        const tbody = document.getElementById('healDiagnoseBody');
+        const pages = res.pages || [];
+        tbody.innerHTML = pages.length
+          ? pages.map(p => `
+            <tr>
+              <td><input type="checkbox" class="heal-cb" value="${p.article_id}" ${p.recommended_heal ? 'checked' : ''} /></td>
+              <td>
+                <div><strong>#${p.article_id} ${p.title}</strong></div>
+                ${p.published_url ? `<a href="${p.published_url}" target="_blank" style="font-size:0.74rem;">${p.published_url}</a>` : ''}
+              </td>
+              <td style="font-size:0.78rem;">${p.word_count}词 · ${p.internal_links}内链 · ${p.has_faq ? '有FAQ' : '无FAQ'} · ${p.age_days}天</td>
+              <td style="font-size:0.78rem;">
+                ${p.gsc
+                  ? `曝光 ${p.gsc.impressions} / 点击 ${p.gsc.clicks} / 排名 ${p.gsc.position.toFixed(1)} ${p.gsc.position_drop > 0 ? `<span style="color:#f87171;">(↓${p.gsc.position_drop})</span>` : ''}`
+                  : '<span style="color:var(--muted);">未接入 GSC</span>'}
+              </td>
+              <td>
+                <span class="badge ${p.health_score < 70 ? 'badge-err' : p.health_score < 85 ? 'badge-mock' : 'badge-ok'}">${p.health_score} 分</span>
+                <div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">${p.issues.length ? p.issues.join(' · ') : '状态良好'}</div>
+              </td>
+              <td><button class="btn btn-success btn-sm" onclick="runSingleHealFromTable(${p.article_id}, this)">🩹 翻新</button></td>
+            </tr>`).join('')
+          : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">该站点暂无已发布文章</td></tr>`;
+        showToast(`🩺 页面体检完成：共检测 ${res.total_pages} 篇，自动勾选 ${res.needs_heal_count} 篇待翻新页面`);
       } catch (err) {
-        showToast('自愈翻新失败: ' + err.message, true);
+        showToast('页面诊断失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🩹 自愈翻新';
+        btn.textContent = '🩺 第一步：检测全站页面数据';
+      }
+    }
+
+    async function runSingleHealFromTable(articleId, btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '⏳ 翻新中...';
+      try {
+        const res = await api(`/api/autonomous/heal/${articleId}`, { method: 'POST' });
+        showToast(`🩹 文章 #${articleId} 自愈翻新完成！${res.summary}`);
+        await Promise.all([loadAutonomousAll(), runHealDiagnose()]);
+      } catch (err) {
+        showToast('翻新失败: ' + err.message, true);
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = '🩹 翻新';
+      }
+    }
+
+    async function runSelectiveHeal() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      const ids = Array.from(document.querySelectorAll('.heal-cb:checked')).map(cb => Number(cb.value));
+      if (!ids.length) return showToast('请先执行诊断并勾选需要自愈翻新的页面', true);
+      const btn = document.getElementById('btnHealSelected');
+      btn.disabled = true;
+      btn.textContent = `⏳ 正在翻新 ${ids.length} 篇...`;
+      try {
+        const res = await api('/api/autonomous/heal/batch', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, article_ids: ids }),
+        });
+        showToast(`🩹 选择性自愈完成：成功翻新 ${res.succeeded}/${res.processed} 篇（均保留原 Slug）！`);
+        await Promise.all([loadAutonomousAll(), runHealDiagnose()]);
+      } catch (err) {
+        showToast('批量自愈失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🩹 第二步：翻新选中页面';
       }
     }
 
@@ -1544,19 +1690,20 @@
       const kw = document.getElementById('radarKwInput').value.trim();
       const btn = document.getElementById('btnRunRadar');
       btn.disabled = true;
-      btn.textContent = '⏳ 雷达扫描中...';
+      btn.textContent = '⏳ 正在扫描 Reddit/Quora...';
       try {
         const res = await api('/api/autonomous/radar/scan', {
           method: 'POST',
           body: JSON.stringify({ site_id: siteId, keyword: kw || undefined }),
         });
-        showToast(`📡 扫描完成：检查 ${res.scanned} 条社区帖，捕获 ${res.new_high_intent_leads} 条高意图商机！`);
+        const sb = res.source_breakdown || {};
+        showToast(`📡 扫描完成（Reddit ${sb.reddit || 0} / Quora ${sb.quora || 0} / HN ${sb.hackernews || 0}），新增 ${res.new_high_intent_leads} 条高意图商机！`);
         await loadAutonomousAll();
       } catch (err) {
         showToast('雷达扫描失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '📡 立即扫描买方提问';
+        btn.textContent = '📡 立即扫描 Reddit / Quora';
       }
     }
 

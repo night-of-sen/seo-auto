@@ -166,6 +166,14 @@ def _detect_cms(html: str) -> str:
     return "static"
 
 
+def _extract_email(raw_html: str) -> str:
+    emails = re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_html or "")
+    return next(
+        (e for e in emails if not any(bad in e.lower() for bad in ("example.com", "wixpress", "sentry.io", ".png", ".jpg", ".svg", ".webp"))),
+        "",
+    )
+
+
 async def _fingerprint_url(client: httpx.AsyncClient, url: str, fallback_title: str = "") -> dict:
     try:
         resp = await client.get(
@@ -179,11 +187,7 @@ async def _fingerprint_url(client: httpx.AsyncClient, url: str, fallback_title: 
 
         raw_html = resp.text[:400_000]
         cms = _detect_cms(raw_html)
-        emails = re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_html)
-        clean_email = next(
-            (e for e in emails if not any(bad in e.lower() for bad in ("example.com", "wixpress", "sentry.io", ".png", ".jpg"))),
-            "",
-        )
+        clean_email = _extract_email(raw_html)
 
         soup = BeautifulSoup(raw_html, "lxml")
         title = soup.title.get_text(" ", strip=True)[:160] if soup.title else fallback_title

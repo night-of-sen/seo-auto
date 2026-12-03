@@ -738,6 +738,15 @@ export function createDatabase(dbPath) {
       return db.prepare(`SELECT * FROM social_fissions ${clause} ORDER BY id DESC LIMIT ?`).all(...params, limit);
     },
 
+    getSocialFissionById(id) {
+      return db.prepare(`SELECT * FROM social_fissions WHERE id = ?`).get(id);
+    },
+
+    updateSocialFissionResult(id, { status, publishedUrl }) {
+      db.prepare(`UPDATE social_fissions SET status = ?, published_url = ? WHERE id = ?`).run(status, publishedUrl || '', id);
+      return db.prepare(`SELECT * FROM social_fissions WHERE id = ?`).get(id);
+    },
+
     upsertCommunityLead({ siteId, platform = 'reddit', postUrl, title, snippet = '', subreddit = '', intentScore = 0, suggestedReply = '', status = 'new' }) {
       const existing = db.prepare(`SELECT id FROM community_leads WHERE site_id = ? AND post_url = ?`).get(siteId, postUrl);
       if (existing) {

@@ -115,6 +115,8 @@ export const config = {
     linkedinAccessToken: process.env.LINKEDIN_ACCESS_TOKEN || '',
     linkedinAuthorUrn: process.env.LINKEDIN_AUTHOR_URN || '',
     socialWebhookUrl: process.env.SOCIAL_WEBHOOK_URL || '',
+    gscClientEmail: process.env.GSC_CLIENT_EMAIL || '',
+    gscPrivateKey: process.env.GSC_PRIVATE_KEY || '',
   },
 };
 
