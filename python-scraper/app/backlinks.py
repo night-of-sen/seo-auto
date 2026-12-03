@@ -12,17 +12,23 @@ from .dataforseo import DATAFORSEO_SERP_ENDPOINT
 
 DORK_TEMPLATES = {
     "guest_post": [
-        '"{kw}" "write for us"',
-        '"{kw}" "guest post" OR "contribute"',
+        '{kw} "write for us"',
+        '{kw} guest post submit article',
     ],
     "directory": [
-        '"{kw}" "submit a site" OR "add your business"',
-        '"{kw}" inurl:directory',
+        '{kw} submit tool OR directory',
+        '{kw} "add your business" OR "submit a site"',
     ],
     "resource_page": [
-        '"{kw}" inurl:resources OR inurl:links',
-        '"{kw}" "useful links" OR "recommended resources"',
+        '{kw} resources links guide',
+        '{kw} useful links recommended tools',
     ],
+}
+
+EXCLUDED_DOMAINS = {
+    "google.com", "youtube.com", "facebook.com", "twitter.com", "x.com",
+    "instagram.com", "linkedin.com", "pinterest.com", "tiktok.com",
+    "wikipedia.org", "amazon.com", "reddit.com", "quora.com",
 }
 
 SPAM_TLDS = {
@@ -261,8 +267,11 @@ async def discover_live_prospects(
         for item in items:
             if item.get("type") != "organic" or not item.get("url"):
                 continue
-            dom = _extract_domain(item["url"])
+            url_str = str(item["url"])
+            dom = _extract_domain(url_str)
             if not dom or dom in seen_domains:
+                continue
+            if any(dom == ex or dom.endswith("." + ex) for ex in EXCLUDED_DOMAINS):
                 continue
             seen_domains.add(dom)
             candidates.append(item)
