@@ -89,12 +89,12 @@ function renderB2bIndustrial({ article, site }) {
     : '';
 
   return `
-<div class="seo-article seo-style-b2b-industrial">
+<div class="seo-article seo-style-b2b-industrial" style="max-width:960px;width:100%;margin:0 auto;padding:24px 20px;box-sizing:border-box;overflow-wrap:break-word;">
   <div style="margin-bottom:24px;padding:18px 20px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #1e3a8a;">
     <strong style="display:block;margin-bottom:8px;color:#1e3a8a;text-transform:uppercase;font-size:0.85rem;">Engineering Summary</strong>
     <ul style="margin:0;padding-left:20px;color:#1f2937;">${bullets}</ul>
   </div>
-  ${article.content_html}
+  ${wrapTablesOverflowSafe(article.content_html)}
   ${cta}
   <section style="margin-top:32px;">
     <h2>Frequently Asked Questions</h2>

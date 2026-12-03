@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.2.0
+ * Version: 1.2.1
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -188,14 +188,104 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
         }
     }
 
+    // Mark post as managed by SEO Auto Connector
+    update_post_meta($postId, '_seo_auto_managed', '1');
+
+    // Universal Elementor Auto-Boxed Mode: wrap content in a native boxed Elementor Section -> Column -> Text Editor
+    $elementorApplied = false;
+    $elementorMode    = get_option(SEO_AUTO_OPT_ELEMENTOR, '1') === '1';
+    if ($elementorMode && defined('ELEMENTOR_VERSION')) {
+        $secId = substr(md5('sec-' . $postId), 0, 7);
+        $colId = substr(md5('col-' . $postId), 0, 7);
+        $widId = substr(md5('wid-' . $postId), 0, 7);
+
+        $elementorData = [
+            [
+                'id'       => $secId,
+                'elType'   => 'section',
+                'isInner'  => false,
+                'settings' => [
+                    'layout'        => 'boxed',
+                    'content_width' => ['unit' => 'px', 'size' => 1140, 'sizes' => []],
+                    'padding'       => [
+                        'unit'     => 'px',
+                        'top'      => '36',
+                        'right'    => '20',
+                        'bottom'   => '48',
+                        'left'     => '20',
+                        'isLinked' => false,
+                    ],
+                ],
+                'elements' => [
+                    [
+                        'id'       => $colId,
+                        'elType'   => 'column',
+                        'isInner'  => false,
+                        'settings' => ['_column_size' => 100],
+                        'elements' => [
+                            [
+                                'id'         => $widId,
+                                'elType'     => 'widget',
+                                'widgetType' => 'text-editor',
+                                'settings'   => [
+                                    'editor' => $contentHtml,
+                                ],
+                                'elements'   => [],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        update_post_meta($postId, '_elementor_edit_mode', 'builder');
+        update_post_meta($postId, '_elementor_template_type', 'wp-post');
+        update_post_meta($postId, '_elementor_version', ELEMENTOR_VERSION);
+        update_post_meta($postId, '_elementor_data', wp_slash(wp_json_encode($elementorData)));
+        update_post_meta($postId, '_elementor_page_settings', []);
+
+        // Compile Elementor post CSS immediately so frontend renders boxed layout on first load
+        if (class_exists('\Elementor\Core\Files\CSS\Post')) {
+            try {
+                $postCss = new \Elementor\Core\Files\CSS\Post($postId);
+                $postCss->update();
+            } catch (\Throwable $e) {
+                // Non-fatal: Elementor will regenerate CSS on first visit
+            }
+        }
+        $elementorApplied = true;
+    }
+
     return new WP_REST_Response([
         'id'                => (string) $postId,
         'url'               => get_permalink($postId),
         'status'            => get_post_status($postId),
         'post_type'         => $postType,
         'featured_media_id' => $featuredMediaId,
+        'elementor_applied' => $elementorApplied,
     ], 200);
 }
+
+/**
+ * Universal layout safety net: for posts published via this connector that are NOT rendered by Elementor,
+ * ensure a clean centered max-width container so full-width themes never push text to the screen edges.
+ */
+add_filter('the_content', function ($content) {
+    if (!is_singular() || !in_the_loop() || !is_main_query()) {
+        return $content;
+    }
+    $postId = get_the_ID();
+    if (!$postId || get_post_meta($postId, '_seo_auto_managed', true) !== '1') {
+        return $content;
+    }
+    if (get_post_meta($postId, '_elementor_edit_mode', true) === 'builder') {
+        return $content;
+    }
+    if (strpos($content, 'max-width:') !== false) {
+        return $content;
+    }
+    return '<div class="seo-auto-boxed-wrap" style="max-width:960px;width:100%;margin:0 auto;padding:24px 20px;box-sizing:border-box;overflow-wrap:break-word;">' . $content . '</div>';
+}, 20);
 
 /**
  * WP Admin Settings Page: Settings -> SEO Auto 连接器
@@ -248,7 +338,7 @@ function seo_auto_connector_render_settings() {
     $templates        = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.2.0)</h1>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.2.1)</h1>
       <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">
