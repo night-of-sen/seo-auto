@@ -131,7 +131,7 @@ async function main() {
   app.use('/admin/queues', basicAuthMiddleware, serverAdapter.getRouter());
 
   // Management API (Bearer Token or Basic Auth)
-  app.use('/api', createApiRouter({ store, scrapeQueue, publishQueue }));
+  app.use('/api', createApiRouter({ store, scrapeQueue, publishQueue, fissionQueue, healQueue }));
 
   const server = app.listen(config.port, '0.0.0.0', () => {
     logger.info('SEO node-scheduler listening', {

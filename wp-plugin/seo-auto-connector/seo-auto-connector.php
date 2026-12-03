@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.2.1
+ * Version: 1.3.0
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -18,6 +18,10 @@ define('SEO_AUTO_OPT_CATEGORY', 'seo_auto_connector_default_category');
 define('SEO_AUTO_OPT_POST_TYPE', 'seo_auto_connector_post_type');
 define('SEO_AUTO_OPT_TEMPLATE', 'seo_auto_connector_post_template');
 define('SEO_AUTO_OPT_ELEMENTOR', 'seo_auto_connector_elementor_mode');
+define('SEO_AUTO_OPT_HUB_URL', 'seo_auto_connector_hub_url');
+define('SEO_AUTO_OPT_HUB_SITE_ID', 'seo_auto_connector_hub_site_id');
+define('SEO_AUTO_OPT_HUB_TOKEN', 'seo_auto_connector_hub_token');
+$GLOBALS['seo_auto_ingesting'] = false;
 
 /**
  * Generate secure token & IndexNow key automatically on plugin activation.
@@ -131,10 +135,12 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
         $postArgs['post_category'] = [$defaultCat];
     }
 
-    // Preserve JSON-LD <script type="application/ld+json"> during insert
+    // Preserve JSON-LD <script type="application/ld+json"> during insert & set anti-loop guard
+    $GLOBALS['seo_auto_ingesting'] = true;
     kses_remove_filters();
     $postId = $existing ? wp_update_post($postArgs, true) : wp_insert_post($postArgs, true);
     kses_init_filters();
+    $GLOBALS['seo_auto_ingesting'] = false;
 
     if (is_wp_error($postId)) {
         return new WP_Error('seo_auto_insert_failed', $postId->get_error_message(), ['status' => 500]);
@@ -317,7 +323,16 @@ function seo_auto_connector_render_settings() {
                 update_option(SEO_AUTO_OPT_TEMPLATE, sanitize_text_field($_POST['seo_auto_post_template']), false);
             }
             update_option(SEO_AUTO_OPT_ELEMENTOR, isset($_POST['seo_auto_elementor_mode']) ? '1' : '0', false);
-            echo '<div class="notice notice-success"><p>发布设置（文章类型 / 分类 / 模板 / Elementor）已保存。</p></div>';
+            if (isset($_POST['seo_auto_hub_url'])) {
+                update_option(SEO_AUTO_OPT_HUB_URL, esc_url_raw(trim($_POST['seo_auto_hub_url'])), false);
+            }
+            if (isset($_POST['seo_auto_hub_site_id'])) {
+                update_option(SEO_AUTO_OPT_HUB_SITE_ID, sanitize_key($_POST['seo_auto_hub_site_id']), false);
+            }
+            if (isset($_POST['seo_auto_hub_token'])) {
+                update_option(SEO_AUTO_OPT_HUB_TOKEN, sanitize_text_field(trim($_POST['seo_auto_hub_token'])), false);
+            }
+            echo '<div class="notice notice-success"><p>发布设置（文章类型 / 分类 / 模板 / Elementor / 主动回调）已保存。</p></div>';
         } elseif ($_POST['seo_auto_action'] === 'regen_token') {
             update_option(SEO_AUTO_OPT_TOKEN, bin2hex(random_bytes(24)), false);
             echo '<div class="notice notice-warning"><p>已重新生成 Bearer Token，请同步更新 SEO Matrix 中控台中的 Token。</p></div>';
@@ -332,13 +347,16 @@ function seo_auto_connector_render_settings() {
     $currentType      = (string) get_option(SEO_AUTO_OPT_POST_TYPE, 'post');
     $currentTpl       = (string) get_option(SEO_AUTO_OPT_TEMPLATE, 'default');
     $elementorMode    = get_option(SEO_AUTO_OPT_ELEMENTOR, '1') === '1';
+    $hubUrl           = (string) get_option(SEO_AUTO_OPT_HUB_URL, '');
+    $hubSiteId        = (string) get_option(SEO_AUTO_OPT_HUB_SITE_ID, '');
+    $hubToken         = (string) get_option(SEO_AUTO_OPT_HUB_TOKEN, '');
     $hasElementor     = defined('ELEMENTOR_VERSION');
     $categories       = get_categories(['hide_empty' => false]);
     $postTypes        = get_post_types(['public' => true], 'objects');
     $templates        = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.2.1)</h1>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.3.0)</h1>
       <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">
@@ -371,7 +389,7 @@ function seo_auto_connector_render_settings() {
       </table>
 
       <hr />
-      <h2>📝 文章类型、路径与 Elementor 主题模板设置</h2>
+      <h2>📝 文章类型、路径、Elementor 与手动发文回调设置</h2>
       <form method="post">
         <?php wp_nonce_field('seo_auto_settings_nonce'); ?>
         <input type="hidden" name="seo_auto_action" value="save_publish_opts" />
@@ -427,9 +445,64 @@ function seo_auto_connector_render_settings() {
               <p class="description">开启后发文瞬间自动生成 Elementor 居中布局并编译 CSS，无需再手动点击“使用 Elementor 编辑”后保存！</p>
             </td>
           </tr>
+          <tr>
+            <th scope="row">手动发文回调中控台（可选）</th>
+            <td>
+              <input type="url" name="seo_auto_hub_url" class="regular-text code" placeholder="https://你的中控台域名" value="<?php echo esc_attr($hubUrl); ?>" /><br />
+              <input type="text" name="seo_auto_hub_site_id" class="regular-text code" style="margin-top:6px;" placeholder="站点 ID (例如 guoyusteelstructure)" value="<?php echo esc_attr($hubSiteId); ?>" /><br />
+              <input type="password" name="seo_auto_hub_token" class="regular-text code" style="margin-top:6px;" placeholder="中控台 API_BEARER_TOKEN" value="<?php echo esc_attr($hubToken); ?>" />
+              <p class="description">填写后，你在 WP 后台<strong>手动发布的文章</strong>也会自动通知中控台触发 8 平台外链 + 1变3社媒裂变 + 自动补内链（不会与自动发文循环触发）。</p>
+            </td>
+          </tr>
         </table>
         <p><button type="submit" class="button button-primary">💾 保存发布设置</button></p>
       </form>
     </div>
     <?php
 }
+
+/**
+ * Notify SEO Matrix Hub asynchronously when an editor manually publishes a post in WordPress.
+ */
+add_action('transition_post_status', function ($new_status, $old_status, $post) {
+    if ($new_status !== 'publish' || $old_status === 'publish') {
+        return;
+    }
+    if (!empty($GLOBALS['seo_auto_ingesting'])) {
+        return;
+    }
+    if (!($post instanceof WP_Post) || wp_is_post_revision($post->ID) || wp_is_post_autosave($post->ID)) {
+        return;
+    }
+    $targetType = (string) get_option(SEO_AUTO_OPT_POST_TYPE, 'post');
+    if ($post->post_type !== $targetType && $post->post_type !== 'post') {
+        return;
+    }
+    $hubUrl    = rtrim((string) get_option(SEO_AUTO_OPT_HUB_URL, ''), '/');
+    $hubSiteId = (string) get_option(SEO_AUTO_OPT_HUB_SITE_ID, '');
+    $hubToken  = (string) get_option(SEO_AUTO_OPT_HUB_TOKEN, '');
+    if ($hubUrl === '' || $hubSiteId === '' || $hubToken === '') {
+        return;
+    }
+
+    $tagObjs = wp_get_post_tags($post->ID, ['fields' => 'names']);
+    $excerpt = $post->post_excerpt ?: wp_trim_words(wp_strip_all_tags($post->post_content), 35, '...');
+
+    wp_remote_post($hubUrl . '/api/autonomous/wp-published', [
+        'timeout'  => 5,
+        'blocking' => false,
+        'headers'  => [
+            'Authorization' => 'Bearer ' . $hubToken,
+            'Content-Type'  => 'application/json',
+        ],
+        'body'     => wp_json_encode([
+            'site_id'      => $hubSiteId,
+            'title'        => $post->post_title,
+            'url'          => get_permalink($post->ID),
+            'slug'         => $post->post_name,
+            'excerpt'      => $excerpt,
+            'content_html' => mb_substr($post->post_content, 0, 8000),
+            'tags'         => is_array($tagObjs) ? $tagObjs : [],
+        ]),
+    ]);
+}, 20, 3);

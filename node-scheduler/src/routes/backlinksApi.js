@@ -381,7 +381,14 @@ export function createBacklinksRouter({ store, scrapeQueue }) {
 
   router.post('/broken-replace', async (req, res) => {
     try {
-      const { site_id, keyword, immediate_publish = false } = req.body || {};
+      const {
+        site_id,
+        keyword,
+        source_page = '',
+        broken_url = '',
+        contact_email = '',
+        immediate_publish = false,
+      } = req.body || {};
       if (!site_id || !keyword) return res.status(400).json({ error: 'site_id and keyword are required' });
       if (!scrapeQueue) return res.status(503).json({ error: 'scrapeQueue is not available' });
 
@@ -402,13 +409,53 @@ export function createBacklinksRouter({ store, scrapeQueue }) {
         );
       }
 
+      // Bind broken-link callback task so publishWorker auto-drafts/sends the outreach email once live!
+      let task = null;
+      if (source_page || broken_url) {
+        task = store.createBrokenLinkTask({
+          siteId: site_id,
+          sourcePage: source_page,
+          brokenUrl: broken_url,
+          anchorText: String(keyword).trim(),
+          contactEmail: contact_email,
+          articleId: article.id,
+        });
+      }
+
       res.status(202).json({
         created,
         article_id: article.id,
         keyword: article.keyword,
         state: article.state,
         published_url: article.published_url || '',
+        broken_task: task,
       });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.get('/broken-tasks', (req, res) => {
+    const { site_id } = req.query;
+    const tasks = store.listBrokenLinkTasks({ siteId: site_id ? String(site_id) : undefined });
+    res.json({ count: tasks.length, tasks });
+  });
+
+  router.post('/broken-tasks/:id/send', async (req, res) => {
+    try {
+      const task = store.getBrokenLinkTaskById(Number(req.params.id));
+      if (!task) return res.status(404).json({ error: 'Broken link task not found' });
+      const to = (req.body?.to || task.contact_email || '').trim();
+      if (!to) return res.status(400).json({ error: '请填写收件人邮箱后再发送' });
+      if (!task.email_body) return res.status(400).json({ error: '替代文尚未发布完成，暂未生成提醒信' });
+
+      await sendOutreachEmail({
+        to,
+        subject: task.email_subject || 'Quick heads-up: broken link on your page',
+        body: task.email_body,
+      });
+      const updated = store.updateBrokenLinkTask(task.id, { status: 'sent' });
+      res.json({ sent: true, to, task: updated });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

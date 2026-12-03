@@ -216,7 +216,36 @@ export function createDatabase(dbPath) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_heal_logs_site ON seo_heal_logs(site_id, action_type);
+
+    CREATE TABLE IF NOT EXISTS site_policies (
+      site_id TEXT PRIMARY KEY,
+      policy_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS broken_link_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id TEXT NOT NULL,
+      source_page TEXT NOT NULL,
+      broken_url TEXT NOT NULL,
+      anchor_text TEXT DEFAULT '',
+      contact_email TEXT DEFAULT '',
+      article_id INTEGER,
+      email_subject TEXT DEFAULT '',
+      email_body TEXT DEFAULT '',
+      status TEXT DEFAULT 'awaiting_article',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_broken_tasks_article ON broken_link_tasks(article_id);
+    CREATE INDEX IF NOT EXISTS idx_broken_tasks_site ON broken_link_tasks(site_id, status);
   `);
+
+  // Safe schema migration for existing SQLite databases
+  try {
+    db.exec(`ALTER TABLE community_leads ADD COLUMN linked_article_id INTEGER`);
+  } catch {
+    // Column already exists
+  }
 
   const insertStmt = db.prepare(`
     INSERT INTO articles (idempotency_key, site_id, keyword, intent, publish_status, state)
@@ -805,6 +834,105 @@ export function createDatabase(dbPath) {
       const totalBacklinks = db.prepare(`SELECT COUNT(*) AS c FROM backlink_assets WHERE is_live = 1`).get()?.c || 0;
       const toxicBlocked = db.prepare(`SELECT COUNT(*) AS c FROM toxic_links WHERE disavow_selected = 1`).get()?.c || 0;
       return { totalFissions, totalLeads, totalSilo, totalHealed, totalBacklinks, toxicBlocked };
+    },
+
+    // --- Per-Site Policies ---
+    getSitePolicy(siteId) {
+      const row = db.prepare(`SELECT policy_json FROM site_policies WHERE site_id = ?`).get(siteId);
+      if (!row?.policy_json) return null;
+      try { return JSON.parse(row.policy_json); } catch { return null; }
+    },
+
+    upsertSitePolicy(siteId, policyObj) {
+      db.prepare(`
+        INSERT INTO site_policies (site_id, policy_json, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(site_id) DO UPDATE SET
+          policy_json = excluded.policy_json,
+          updated_at = datetime('now')
+      `).run(siteId, JSON.stringify(policyObj));
+      return policyObj;
+    },
+
+    // --- Broken-Link Replacement Tasks (Cross-module Chain #2) ---
+    createBrokenLinkTask({ siteId, sourcePage, brokenUrl, anchorText = '', contactEmail = '', articleId = null }) {
+      const info = db
+        .prepare(
+          `INSERT INTO broken_link_tasks (site_id, source_page, broken_url, anchor_text, contact_email, article_id, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'awaiting_article')`
+        )
+        .run(siteId, sourcePage || '', brokenUrl || '', anchorText, contactEmail, articleId);
+      return db.prepare(`SELECT * FROM broken_link_tasks WHERE id = ?`).get(Number(info.lastInsertRowid));
+    },
+
+    listBrokenLinkTasks({ siteId, limit = 40 } = {}) {
+      if (siteId) {
+        return db.prepare(`SELECT * FROM broken_link_tasks WHERE site_id = ? ORDER BY id DESC LIMIT ?`).all(siteId, limit);
+      }
+      return db.prepare(`SELECT * FROM broken_link_tasks ORDER BY id DESC LIMIT ?`).all(limit);
+    },
+
+    getBrokenLinkTaskById(id) {
+      return db.prepare(`SELECT * FROM broken_link_tasks WHERE id = ?`).get(id);
+    },
+
+    getBrokenLinkTasksByArticleId(articleId) {
+      return db.prepare(`SELECT * FROM broken_link_tasks WHERE article_id = ?`).all(articleId);
+    },
+
+    updateBrokenLinkTask(id, { emailSubject, emailBody, status }) {
+      db.prepare(
+        `UPDATE broken_link_tasks SET email_subject = COALESCE(?, email_subject), email_body = COALESCE(?, email_body), status = COALESCE(?, status) WHERE id = ?`
+      ).run(emailSubject ?? null, emailBody ?? null, status ?? null, id);
+      return db.prepare(`SELECT * FROM broken_link_tasks WHERE id = ?`).get(id);
+    },
+
+    // --- Community Lead <-> Article Linking (Cross-module Chain #1) ---
+    getCommunityLeadById(id) {
+      return db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(id);
+    },
+
+    linkLeadToArticle(leadId, articleId) {
+      db.prepare(`UPDATE community_leads SET linked_article_id = ?, status = 'article_queued' WHERE id = ?`).run(articleId, leadId);
+      return db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(leadId);
+    },
+
+    getLeadsByArticleId(articleId) {
+      return db.prepare(`SELECT * FROM community_leads WHERE linked_article_id = ?`).all(articleId);
+    },
+
+    updateLeadReply(leadId, suggestedReply, status = 'ready_with_article') {
+      db.prepare(`UPDATE community_leads SET suggested_reply = ?, status = ? WHERE id = ?`).run(suggestedReply, status, leadId);
+      return db.prepare(`SELECT * FROM community_leads WHERE id = ?`).get(leadId);
+    },
+
+    // --- Single-Article Full Lifecycle Timeline (Cross-module Chain #6) ---
+    getArticleLifecycle(articleId) {
+      const article = findByIdStmt.get(Number(articleId));
+      if (!article) return null;
+      const backlinks = db.prepare(`SELECT * FROM backlink_assets WHERE article_id = ? ORDER BY id DESC`).all(article.id);
+      const fissions = db.prepare(`SELECT * FROM social_fissions WHERE article_id = ? ORDER BY id DESC`).all(article.id);
+      const healLogs = db.prepare(`SELECT * FROM seo_heal_logs WHERE article_id = ? OR summary LIKE ? ORDER BY id DESC LIMIT 20`).all(article.id, `%#${article.id}%`);
+      const brokenTasks = db.prepare(`SELECT * FROM broken_link_tasks WHERE article_id = ? ORDER BY id DESC`).all(article.id);
+      const linkedLeads = db.prepare(`SELECT * FROM community_leads WHERE linked_article_id = ? ORDER BY id DESC`).all(article.id);
+      return {
+        article: {
+          id: article.id,
+          site_id: article.site_id,
+          keyword: article.keyword,
+          state: article.state,
+          published_url: article.published_url,
+          featured_image_url: article.featured_image_url,
+          indexed_status: article.indexed_status,
+          published_at: article.published_at,
+          created_at: article.created_at,
+        },
+        backlinks,
+        fissions,
+        heal_logs: healLogs,
+        broken_tasks: brokenTasks,
+        linked_leads: linkedLeads,
+      };
     },
 
     close() {

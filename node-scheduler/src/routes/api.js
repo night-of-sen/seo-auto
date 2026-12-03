@@ -12,7 +12,7 @@ import {
 import { createBacklinksRouter } from './backlinksApi.js';
 import { createAutonomousRouter } from './autonomousApi.js';
 
-export function createApiRouter({ store, scrapeQueue, publishQueue }) {
+export function createApiRouter({ store, scrapeQueue, publishQueue, fissionQueue = null, healQueue = null }) {
   const router = express.Router();
 
   // Accept either Bearer token (CLI/API) or Basic Auth (Web Dashboard UI)
@@ -514,11 +514,18 @@ export function createApiRouter({ store, scrapeQueue, publishQueue }) {
     }
   });
 
+  // --- Single-Article Full Lifecycle Timeline (Cross-Module Chain #6) ---
+  router.get('/articles/:id/lifecycle', (req, res) => {
+    const lifecycle = store.getArticleLifecycle(Number(req.params.id));
+    if (!lifecycle) return res.status(404).json({ error: 'Article not found' });
+    res.json(lifecycle);
+  });
+
   // --- Backlink Engine & Toxic Disavow Endpoints ---
   router.use('/backlinks', createBacklinksRouter({ store, scrapeQueue }));
 
-  // --- Zero-Touch Autonomous Engine (Fission / Radar / Auto-Silo / Self-Healing) ---
-  router.use('/autonomous', createAutonomousRouter({ store }));
+  // --- Zero-Touch Autonomous Engine (Fission / Radar / Auto-Silo / Self-Healing / Policy / WP Hook) ---
+  router.use('/autonomous', createAutonomousRouter({ store, scrapeQueue, fissionQueue, healQueue }));
 
   return router;
 }

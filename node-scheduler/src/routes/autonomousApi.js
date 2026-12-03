@@ -8,6 +8,9 @@ import {
 } from '../autonomous/healer.js';
 import { isGscConfigured } from '../autonomous/gsc.js';
 import { runCommunityRadarForSite } from '../autonomous/radar.js';
+import { mergeSitePolicy, getPlatformCredentialStatus } from '../autonomous/policy.js';
+import { autoSyndicateArticle } from '../backlinks/syndicator.js';
+import { pingBacklinkUrls } from '../backlinks/indexer.js';
 import { getAvailableMediaProviders, generateAiVideo } from '../media/generator.js';
 
 function extractVisualPromptFromScript(scriptText, fallbackTitle = '') {
@@ -18,7 +21,7 @@ function extractVisualPromptFromScript(scriptText, fallbackTitle = '') {
   return `Cinematic 9:16 vertical short video about ${fallbackTitle || 'industry insights'}, smooth camera motion, modern professional lighting, 4k.`.slice(0, 480);
 }
 
-export function createAutonomousRouter({ store }) {
+export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue = null, healQueue = null }) {
   const router = express.Router();
 
   // Global Autonomous Monitoring KPIs & Switches
@@ -229,6 +232,154 @@ export function createAutonomousRouter({ store }) {
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err.response?.data?.detail || err.message });
+    }
+  });
+
+  // --- Per-Site Detailed Strategy & 5-Platform Channel Policy ---
+  router.get('/policy/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const saved = store.getSitePolicy(site.id);
+      res.json({
+        site_id: site.id,
+        policy: mergeSitePolicy(site, saved),
+        credentials: getPlatformCredentialStatus(),
+      });
+    } catch (err) {
+      res.status(404).json({ error: err.message });
+    }
+  });
+
+  router.put('/policy/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const incoming = req.body?.policy || req.body || {};
+      const merged = mergeSitePolicy(site, incoming);
+      store.upsertSitePolicy(site.id, merged);
+      res.json({
+        saved: true,
+        site_id: site.id,
+        policy: merged,
+        credentials: getPlatformCredentialStatus(),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- Cross-Module Chain #1: Community Lead -> Enqueue Targeted Answer Article ---
+  router.post('/leads/:id/to-article', async (req, res) => {
+    try {
+      if (!scrapeQueue) return res.status(503).json({ error: 'scrapeQueue is not available' });
+      const lead = store.getCommunityLeadById(Number(req.params.id));
+      if (!lead) return res.status(404).json({ error: 'Community lead not found' });
+
+      const site = getSiteConfig(lead.site_id);
+      const cleanTopic = String(req.body?.keyword || lead.title || '')
+        .replace(/^(ask hn:|show hn:|question:|help:)\s*/i, '')
+        .replace(/[^\w\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 90);
+
+      if (cleanTopic.length < 3) {
+        return res.status(400).json({ error: '无法从原帖标题提取有效关键词' });
+      }
+
+      const { created, article } = store.upsertKeyword({
+        siteId: lead.site_id,
+        keyword: cleanTopic,
+        intent: 'commercial',
+        publishStatus: site.publish?.default_status || 'publish',
+      });
+
+      if (created) {
+        await scrapeQueue.add(
+          'scrape-keyword',
+          { articleId: article.id, immediatePublish: Boolean(req.body?.immediate_publish) },
+          { jobId: `scrape-${article.id}` }
+        );
+      }
+
+      const updatedLead = store.linkLeadToArticle(lead.id, article.id);
+      res.status(202).json({
+        created,
+        article_id: article.id,
+        keyword: article.keyword,
+        lead: updatedLead,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- Cross-Module Chain #4: External WordPress Manual Publish Event Hook ---
+  router.post('/wp-published', async (req, res) => {
+    try {
+      const { site_id, title, url, slug = '', excerpt = '', content_html = '', tags = [] } = req.body || {};
+      if (!site_id || !title || !url) {
+        return res.status(400).json({ error: 'site_id, title, and url are required' });
+      }
+      const site = getSiteConfig(site_id);
+      const policy = mergeSitePolicy(site, store.getSitePolicy(site.id));
+
+      // Upsert into local SQLite ledger as a published article so Auto-Silo / Fission / Lifecycle track it!
+      const { article } = store.upsertKeyword({
+        siteId: site.id,
+        keyword: String(title).trim().slice(0, 120),
+        intent: 'informational',
+        publishStatus: 'publish',
+      });
+      const syntheticGen = {
+        title: String(title).trim(),
+        slug: slug || String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        focus_keyword: String(title).trim(),
+        meta_title: String(title).trim().slice(0, 60),
+        meta_description: String(excerpt || title).slice(0, 160),
+        summary_bullets: excerpt ? [String(excerpt).slice(0, 220)] : [String(title)],
+        content_html: content_html || `<p>${excerpt || title}</p>`,
+        tags: Array.isArray(tags) ? tags : [],
+        faq: [],
+      };
+      store.updateState(article.id, 'published', {
+        generated_json: JSON.stringify(syntheticGen),
+        published_url: url,
+        published_at: new Date().toISOString(),
+        indexed_status: 'wp_manual',
+      });
+
+      let backlinks = 0;
+      if (config.backlinks.autoSyndicateOnPublish && policy.auto_syndicate) {
+        const syn = await autoSyndicateArticle({
+          store,
+          site,
+          articleId: article.id,
+          title: syntheticGen.title,
+          summary: syntheticGen.meta_description,
+          targetUrl: url,
+          anchorText: syntheticGen.title,
+          tags: syntheticGen.tags,
+          pingFn: pingBacklinkUrls,
+        }).catch(() => ({ succeeded: 0 }));
+        backlinks = syn.succeeded || 0;
+      }
+
+      if (config.autonomous.autoFissionOnPublish && policy.auto_fission && fissionQueue) {
+        await fissionQueue.add('wp-manual-fission', { articleId: article.id }, { jobId: `wp-fission-${article.id}-${Date.now()}` }).catch(() => {});
+      }
+      if (config.autonomous.autoSiloOnPublish && policy.auto_silo && healQueue) {
+        await healQueue.add('wp-manual-silo', { action: 'auto_silo', articleId: article.id }, { jobId: `wp-silo-${article.id}-${Date.now()}` }).catch(() => {});
+      }
+
+      res.status(202).json({
+        accepted: true,
+        article_id: article.id,
+        auto_backlinks: backlinks,
+        queued_fission: Boolean(policy.auto_fission && fissionQueue),
+        queued_silo: Boolean(policy.auto_silo && healQueue),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
     }
   });
 

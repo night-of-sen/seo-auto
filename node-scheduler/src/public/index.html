@@ -660,6 +660,17 @@
               </tbody>
             </table>
           </div>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+            <strong style="font-size:0.82rem;">📬 死链替代文自动回调队列（文章上线后自动带真实 URL 写好提醒信）</strong>
+            <div class="table-wrap" style="max-height:160px;overflow-y:auto;margin-top:6px;">
+              <table>
+                <thead><tr><th>死链来源 / 关联文章</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="blBrokenTasksBody">
+                  <tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无死链回调任务</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <section class="card" style="margin-bottom:0;">
@@ -828,6 +839,82 @@
           <div class="kpi"><div class="kpi-label">存活白帽外链</div><div class="kpi-val" id="autoKpiBacklinks">0</div></div>
         </div>
         <div class="inline" id="autoSwitchesBar"></div>
+      </section>
+
+      <!-- Per-Site Detailed Strategy, Video Recipe & 5-Platform Publishing Manager -->
+      <section class="card">
+        <h2>
+          <span>⚙️ 单站自治策略、短视频配方与 5 大社媒平台精细管理</span>
+          <button id="btnSavePolicy" class="btn btn-success btn-sm" onclick="saveSitePolicy()">💾 保存本站策略（立即热生效）</button>
+        </h2>
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div style="background:var(--bg);padding:12px;border:1px solid var(--border);border-radius:8px;">
+            <strong style="font-size:0.86rem;">1. 发文配图与核心自治开关</strong>
+            <label>文章封面配图策略（自动降级兜底 Unsplash）</label>
+            <select id="polImageStrategy">
+              <option value="unsplash">Unsplash 免费高清图库（默认）</option>
+              <option value="flux">Replicate Flux AI 定制配图 ($0.003/张)</option>
+              <option value="openai">OpenAI GPT-Image 定制配图</option>
+              <option value="none">不自动配图</option>
+            </select>
+            <div class="checkbox-row"><input type="checkbox" id="polAutoSyndicate" /><label for="polAutoSyndicate" style="margin:0;color:var(--text);">发文后自动同步 8 平台白帽外链 + Ping</label></div>
+            <div class="checkbox-row"><input type="checkbox" id="polAutoFission" /><label for="polAutoFission" style="margin:0;color:var(--text);">发文后自动通过 BullMQ 触发 1 变 N 社媒裂变</label></div>
+            <div class="checkbox-row"><input type="checkbox" id="polAutoSilo" /><label for="polAutoSilo" style="margin:0;color:var(--text);">发文后自动执行双向语义内链编织 (Auto-Silo)</label></div>
+            <div class="checkbox-row"><input type="checkbox" id="polAutoBrokenEmail" /><label for="polAutoBrokenEmail" style="margin:0;color:var(--text);">死链替代文上线后自动 SMTP 发提醒信（关闭则进待审批队列）</label></div>
+          </div>
+
+          <div style="background:var(--bg);padding:12px;border:1px solid var(--border);border-radius:8px;">
+            <strong style="font-size:0.86rem;">2. 短视频默认成片配方（多模式 + 时长可选）</strong>
+            <label>成片模式</label>
+            <select id="polVideoMode">
+              <option value="slideshow_tts">优先默认：免费 Edge-TTS 配音 + 图集动态运镜 + 自动字幕 (&lt;$0.01/条)</option>
+              <option value="ai_video_tts">高阶动态：Replicate/Runway AI 视频片段 + TTS 配音 + 字幕</option>
+              <option value="script_only">仅生成分镜脚本（不自动渲染 MP4）</option>
+            </select>
+            <div class="row">
+              <div>
+                <label>视频时长选择</label>
+                <select id="polVideoDuration">
+                  <option value="15">15 秒（极速爆款）</option>
+                  <option value="30">30 秒（推荐默认）</option>
+                  <option value="45">45 秒（深度干货）</option>
+                  <option value="60">60 秒（完整拆解）</option>
+                </select>
+              </div>
+              <div>
+                <label>画面比例</label>
+                <select id="polVideoRatio">
+                  <option value="9:16">9:16 竖屏 (Shorts / TikTok)</option>
+                  <option value="16:9">16:9 横屏 (YouTube / X)</option>
+                </select>
+              </div>
+            </div>
+            <label>配音音色 (Edge-TTS)</label>
+            <select id="polVideoVoice">
+              <option value="en-US-AndrewNeural">en-US-AndrewNeural (美式专业男声)</option>
+              <option value="en-US-AriaNeural">en-US-AriaNeural (美式自然女声)</option>
+              <option value="en-GB-RyanNeural">en-GB-RyanNeural (英式商务男声)</option>
+              <option value="zh-CN-YunxiNeural">zh-CN-YunxiNeural (中文解说男声)</option>
+            </select>
+          </div>
+        </div>
+
+        <strong style="font-size:0.86rem;display:block;margin-bottom:8px;">3. 五大社媒平台发布策略矩阵（X / LinkedIn / YouTube Shorts / TikTok / Reddit）</strong>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>启用</th>
+                <th>平台 &amp; API 状态</th>
+                <th>发布模式</th>
+                <th>错峰延迟 (分钟)</th>
+                <th>每日上限</th>
+                <th>默认标签 / 目标社区</th>
+              </tr>
+            </thead>
+            <tbody id="polChannelsBody"></tbody>
+          </table>
+        </div>
       </section>
 
       <div class="grid-2">
@@ -1433,17 +1520,123 @@
       navigator.clipboard?.writeText(text).then(() => showToast('📋 已复制到剪贴板！'));
     }
 
+    const CHANNEL_META = [
+      { key: 'x', label: 'X (Twitter) Thread' },
+      { key: 'linkedin', label: 'LinkedIn 行业长帖' },
+      { key: 'youtube_shorts', label: 'YouTube Shorts 短视频' },
+      { key: 'tiktok', label: 'TikTok 短视频' },
+      { key: 'reddit', label: 'Reddit 社区互动' },
+    ];
+
+    function renderSitePolicyForm(policy, creds = {}) {
+      if (!policy) return;
+      document.getElementById('polImageStrategy').value = policy.image_strategy || 'unsplash';
+      document.getElementById('polAutoSyndicate').checked = Boolean(policy.auto_syndicate);
+      document.getElementById('polAutoFission').checked = Boolean(policy.auto_fission);
+      document.getElementById('polAutoSilo').checked = Boolean(policy.auto_silo);
+      document.getElementById('polAutoBrokenEmail').checked = Boolean(policy.auto_broken_email);
+
+      const v = policy.video || {};
+      document.getElementById('polVideoMode').value = v.mode || 'slideshow_tts';
+      document.getElementById('polVideoDuration').value = String(v.duration_seconds || 30);
+      document.getElementById('polVideoRatio').value = v.aspect_ratio || '9:16';
+      document.getElementById('polVideoVoice').value = v.voice || 'en-US-AndrewNeural';
+
+      const ch = policy.channels || {};
+      document.getElementById('polChannelsBody').innerHTML = CHANNEL_META.map(m => {
+        const c = ch[m.key] || {};
+        const apiReady = Boolean(creds[m.key] || creds.social_webhook);
+        return `
+          <tr>
+            <td><input type="checkbox" id="polChEn_${m.key}" ${c.enabled ? 'checked' : ''} /></td>
+            <td>
+              <strong>${m.label}</strong>
+              <div style="font-size:0.72rem;color:var(--muted);">${apiReady ? '✅ API/Webhook 已就绪' : '⚪ 未配直发 Key（支持审批/快捷发）'}</div>
+            </td>
+            <td>
+              <select id="polChMode_${m.key}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+                <option value="auto_drip" ${c.mode === 'auto_drip' ? 'selected' : ''}>全自动错峰直发</option>
+                <option value="approval" ${c.mode === 'approval' ? 'selected' : ''}>进审批箱点一下发</option>
+                <option value="draft_only" ${c.mode === 'draft_only' ? 'selected' : ''}>仅生成草稿</option>
+              </select>
+            </td>
+            <td><input id="polChDelay_${m.key}" type="number" min="0" max="1440" value="${Number(c.delay_minutes ?? 30)}" style="width:74px;padding:4px 6px;" /></td>
+            <td><input id="polChCap_${m.key}" type="number" min="1" max="50" value="${Number(c.daily_cap ?? 3)}" style="width:64px;padding:4px 6px;" /></td>
+            <td><input id="polChTags_${m.key}" value="${(c.hashtags || '').replace(/"/g, '&quot;')}" style="min-width:180px;padding:4px 8px;font-size:0.78rem;" /></td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function saveSitePolicy() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const channels = {};
+      for (const m of CHANNEL_META) {
+        channels[m.key] = {
+          enabled: document.getElementById(`polChEn_${m.key}`).checked,
+          mode: document.getElementById(`polChMode_${m.key}`).value,
+          delay_minutes: Number(document.getElementById(`polChDelay_${m.key}`).value) || 0,
+          daily_cap: Number(document.getElementById(`polChCap_${m.key}`).value) || 1,
+          hashtags: document.getElementById(`polChTags_${m.key}`).value.trim(),
+        };
+      }
+      const policy = {
+        image_strategy: document.getElementById('polImageStrategy').value,
+        auto_syndicate: document.getElementById('polAutoSyndicate').checked,
+        auto_fission: document.getElementById('polAutoFission').checked,
+        auto_silo: document.getElementById('polAutoSilo').checked,
+        auto_broken_email: document.getElementById('polAutoBrokenEmail').checked,
+        video: {
+          mode: document.getElementById('polVideoMode').value,
+          duration_seconds: Number(document.getElementById('polVideoDuration').value) || 30,
+          aspect_ratio: document.getElementById('polVideoRatio').value,
+          voice: document.getElementById('polVideoVoice').value,
+          burn_subtitles: true,
+        },
+        channels,
+      };
+      try {
+        await api(`/api/autonomous/policy/${encodeURIComponent(siteId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ policy }),
+        });
+        showToast(`💾 站点 "${siteId}" 的策略、视频时长 (${policy.video.duration_seconds}s) 与 5 平台发布规则已保存并立即生效！`);
+      } catch (err) {
+        showToast('保存策略失败: ' + err.message, true);
+      }
+    }
+
+    async function convertLeadToArticle(leadId, btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '⏳ 入队中...';
+      try {
+        const res = await api(`/api/autonomous/leads/${leadId}/to-article`, {
+          method: 'POST',
+          body: JSON.stringify({ immediate_publish: false }),
+        });
+        showToast(`✍️ 已转化为精准解答文任务 (#${res.article_id})！发布成功后将自动把文章链接回填到此商机回复草稿。`);
+        await Promise.all([loadAutonomousAll(), loadArticles()]);
+      } catch (err) {
+        showToast('转化失败: ' + err.message, true);
+      } finally {
+        btnEl.disabled = false;
+      }
+    }
+
     async function loadAutonomousAll() {
       const siteId = document.getElementById('autoSiteSelect').value;
       if (!siteId) return;
       try {
-        const [ov, fis, leads, logs, arts] = await Promise.all([
+        const [ov, polRes, fis, leads, logs, arts] = await Promise.all([
           api('/api/autonomous/overview'),
+          api(`/api/autonomous/policy/${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/fissions?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/leads?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/heal-logs?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
         ]);
+
+        renderSitePolicyForm(polRes.policy, polRes.credentials);
 
         const k = ov.kpis || {};
         document.getElementById('autoKpiFissions').textContent = k.totalFissions || 0;
@@ -1515,12 +1708,13 @@
             <tr>
               <td><span class="badge ${ld.intent_score >= 80 ? 'badge-ok' : 'badge-run'}">${ld.intent_score} 分</span></td>
               <td>
-                <div style="font-size:0.74rem;color:var(--muted);"><span class="badge badge-run" style="margin-right:4px;">${ld.platform || 'reddit'}</span>${ld.subreddit || ''}</div>
+                <div style="font-size:0.74rem;color:var(--muted);"><span class="badge badge-run" style="margin-right:4px;">${ld.platform || 'reddit'}</span>${ld.subreddit || ''} ${ld.linked_article_id ? `<span class="badge badge-ok">已关联文 #${ld.linked_article_id}</span>` : ''}</div>
                 <a href="${ld.post_url}" target="_blank"><strong>${ld.title}</strong></a>
               </td>
               <td><div style="font-size:0.78rem;white-space:pre-wrap;max-height:100px;overflow-y:auto;">${(ld.suggested_reply || '').replace(/</g, '&lt;')}</div></td>
               <td>
-                <div class="inline">
+                <div class="inline" style="flex-direction:column;align-items:stretch;">
+                  <button class="btn btn-success btn-sm" onclick="convertLeadToArticle(${ld.id}, this)">✍️ ${ld.linked_article_id ? '已转解答文' : '转选题写解答文'}</button>
                   <button class="btn btn-primary btn-sm" onclick="copyRawText(cachedLeads[${i}].suggested_reply)">📋 复制回复</button>
                   <button class="btn btn-ghost btn-sm" onclick="markLeadStatus(${ld.id}, 'replied')">${ld.status === 'replied' ? '✅ 已回' : '标记已回'}</button>
                 </div>
@@ -1755,14 +1949,18 @@
       else if (siteId.includes('steel') || siteId.includes('guoyu')) dirSelect.value = 'b2b_industrial';
 
       try {
-        const [chData, artData, assetsData, prospData, toxicData, dirData] = await Promise.all([
+        const [chData, artData, assetsData, prospData, toxicData, dirData, brokenTasksData] = await Promise.all([
           api('/api/backlinks/channels'),
           api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
           api(`/api/backlinks/assets?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/backlinks/prospects?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/backlinks/toxic?site_id=${encodeURIComponent(siteId)}`),
           api('/api/backlinks/directories'),
+          api(`/api/backlinks/broken-tasks?site_id=${encodeURIComponent(siteId)}`),
         ]);
+
+        cachedBrokenTasks = brokenTasksData.tasks || [];
+        renderBrokenTasks();
 
         const cfgCount = (chData.channels || []).filter(c => c.configured).length;
         const autoSyncBadge = document.getElementById('badgeAutoSync');
@@ -1922,7 +2120,7 @@
               <td><span class="badge badge-err">${h.http_status || '超时'}</span></td>
               <td>
                 <div class="inline">
-                  <button class="btn btn-success btn-sm" onclick="replaceBrokenLink('${safeAnchor}')">⚡ 替代文</button>
+                  <button class="btn btn-success btn-sm" onclick="replaceBrokenLink('${safeAnchor}', '${safePage}', '${safeUrl}', '${safeEmail}')">⚡ 替代文</button>
                   <button class="btn btn-primary btn-sm" onclick="draftBrokenEmail('${safeUrl}', '${safeAnchor}', '${safePage}', '${safeEmail}')">✉️ 提醒信</button>
                 </div>
               </td>
@@ -2039,7 +2237,7 @@
               <td><span class="badge badge-err">${item.http_status || '超时'}</span></td>
               <td>
                 <div class="inline">
-                  <button class="btn btn-success btn-sm" onclick="replaceBrokenLink('${safeAnchor}')">⚡ 替代文</button>
+                  <button class="btn btn-success btn-sm" onclick="replaceBrokenLink('${safeAnchor}', lastBrokenPageUrl, '${safeUrl}', '')">⚡ 替代文</button>
                   <button class="btn btn-primary btn-sm" onclick="draftBrokenEmail('${safeUrl}', '${safeAnchor}')">✉️ 提醒信</button>
                 </div>
               </td>
@@ -2054,16 +2252,61 @@
       }
     }
 
-    async function replaceBrokenLink(anchorText) {
+    let cachedBrokenTasks = [];
+
+    function renderBrokenTasks() {
+      const tbody = document.getElementById('blBrokenTasksBody');
+      if (!tbody) return;
+      tbody.innerHTML = cachedBrokenTasks.length
+        ? cachedBrokenTasks.map((t, i) => `
+          <tr>
+            <td>
+              <div style="font-size:0.76rem;word-break:break-all;">${t.source_page || t.broken_url}</div>
+              <div style="font-size:0.72rem;color:var(--muted);">替代文 #${t.article_id || '-'} · 邮箱: ${t.contact_email || '待填'}</div>
+            </td>
+            <td><span class="badge ${t.status === 'sent' ? 'badge-ok' : t.status === 'ready_to_send' ? 'badge-mock' : 'badge-run'}">${t.status}</span></td>
+            <td>
+              <div class="inline">
+                ${t.email_body ? `<button class="btn btn-ghost btn-sm" onclick="showDraftBox({ subject: cachedBrokenTasks[${i}].email_subject, body: cachedBrokenTasks[${i}].email_body, to: cachedBrokenTasks[${i}].contact_email })">👁 看信</button>` : ''}
+                ${t.status === 'ready_to_send' && t.contact_email ? `<button class="btn btn-success btn-sm" onclick="sendBrokenTask(${t.id}, this)">📨 发出</button>` : ''}
+              </div>
+            </td>
+          </tr>`).join('')
+        : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无死链回调任务</td></tr>`;
+    }
+
+    async function sendBrokenTask(taskId, btnEl) {
+      btnEl.disabled = true;
+      try {
+        const res = await api(`/api/backlinks/broken-tasks/${taskId}/send`, { method: 'POST', body: JSON.stringify({}) });
+        showToast(`📨 死链提醒信已成功发送至 ${res.to}！`);
+        await loadAllBacklinkViews();
+      } catch (err) {
+        showToast('发送失败: ' + err.message, true);
+      } finally {
+        btnEl.disabled = false;
+      }
+    }
+
+    async function replaceBrokenLink(anchorText, sourcePage = '', brokenUrl = '', contactEmail = '') {
       const siteId = document.getElementById('blSiteSelect').value;
       if (!siteId) return showToast('请先选择目标站点', true);
       try {
         const res = await api('/api/backlinks/broken-replace', {
           method: 'POST',
-          body: JSON.stringify({ site_id: siteId, keyword: anchorText, immediate_publish: false }),
+          body: JSON.stringify({
+            site_id: siteId,
+            keyword: anchorText,
+            source_page: sourcePage || lastBrokenPageUrl || '',
+            broken_url: brokenUrl || '',
+            contact_email: contactEmail || '',
+            immediate_publish: false,
+          }),
         });
-        showToast(res.created ? `⚡ 已把「${res.keyword}」推入发文流水线 (#${res.article_id})！` : `ℹ️ 该词已在文章库中 (#${res.article_id} · ${res.state})`);
-        await loadArticles();
+        showToast(res.created
+          ? `⚡ 已把「${res.keyword}」推入发文流水线 (#${res.article_id}) 并绑定死链回调，文章上线后将自动写好提醒信！`
+          : `ℹ️ 该词已在文章库中 (#${res.article_id} · ${res.state})，已绑定回调任务`);
+        await Promise.all([loadArticles(), loadAllBacklinkViews()]);
       } catch (err) {
         showToast('入队失败: ' + err.message, true);
       }
@@ -2254,11 +2497,46 @@
           <td>
             <div class="inline">
               <button class="btn btn-ghost btn-sm" onclick="previewArticle(${a.id})">预览</button>
+              <button class="btn btn-ghost btn-sm" onclick="openLifecycle(${a.id})">🔗 全链路</button>
               ${(a.state === 'queued_publish' || a.state === 'failed_publish') ? `<button class="btn btn-primary btn-sm" onclick="publishNow(${a.id})">⚡ 立即发布</button>` : ''}
             </div>
           </td>
         </tr>
       `).join('');
+    }
+
+    async function openLifecycle(articleId) {
+      try {
+        const lc = await api(`/api/articles/${articleId}/lifecycle`);
+        const a = lc.article;
+        const sec = (title, html) => `<div style="margin-bottom:16px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;"><strong style="display:block;margin-bottom:6px;color:#0f172a;">${title}</strong>${html}</div>`;
+        const blHtml = (lc.backlinks || []).length
+          ? `<ul style="margin:0;padding-left:18px;font-size:0.86rem;">` + lc.backlinks.map(b => `<li><strong>[${b.channel}]</strong> <a href="${b.source_url}" target="_blank">${b.source_url}</a> (${b.is_live ? '存活' : '异常'})</li>`).join('') + `</ul>`
+          : `<div style="color:#64748b;font-size:0.84rem;">暂无关联外链</div>`;
+        const fisHtml = (lc.fissions || []).length
+          ? `<ul style="margin:0;padding-left:18px;font-size:0.86rem;">` + lc.fissions.map(f => `<li><strong>[${f.platform}]</strong> 状态: ${f.status} ${f.published_url ? `· <a href="${f.published_url}" target="_blank">查看成品/链接</a>` : ''}</li>`).join('') + `</ul>`
+          : `<div style="color:#64748b;font-size:0.84rem;">暂无社媒裂变</div>`;
+        const healHtml = (lc.heal_logs || []).length
+          ? `<ul style="margin:0;padding-left:18px;font-size:0.86rem;">` + lc.heal_logs.map(h => `<li><strong>[${h.action_type}]</strong> ${h.summary} <span style="color:#64748b;">(${(h.created_at || '').slice(0, 16)})</span></li>`).join('') + `</ul>`
+          : `<div style="color:#64748b;font-size:0.84rem;">暂无内链/自愈记录</div>`;
+        const btHtml = (lc.broken_tasks || []).length
+          ? `<ul style="margin:0;padding-left:18px;font-size:0.86rem;">` + lc.broken_tasks.map(t => `<li>来源页: ${t.source_page} · 状态: <strong>${t.status}</strong></li>`).join('') + `</ul>`
+          : `<div style="color:#64748b;font-size:0.84rem;">无关联死链替代任务</div>`;
+        const ldHtml = (lc.linked_leads || []).length
+          ? `<ul style="margin:0;padding-left:18px;font-size:0.86rem;">` + lc.linked_leads.map(l => `<li>[${l.platform}] <a href="${l.post_url}" target="_blank">${l.title}</a> · 状态: <strong>${l.status}</strong></li>`).join('') + `</ul>`
+          : `<div style="color:#64748b;font-size:0.84rem;">无关联社区买方商机</div>`;
+
+        document.getElementById('modalTitle').textContent = `🔗 全生命周期追踪 · #${a.id} ${a.keyword}`;
+        document.getElementById('modalBody').innerHTML =
+          sec('1. 主站发布与收录', `<div style="font-size:0.86rem;">站点: <strong>${a.site_id}</strong> · 状态: <strong>${a.state}</strong> · IndexNow: <strong>${a.indexed_status || '-'}</strong><br/>链接: ${a.published_url ? `<a href="${a.published_url}" target="_blank">${a.published_url}</a>` : '尚未发布'}</div>`) +
+          sec(`2. 白帽外链资产 (${(lc.backlinks || []).length})`, blHtml) +
+          sec(`3. 双向内链与自愈记录 (${(lc.heal_logs || []).length})`, healHtml) +
+          sec(`4. 1 变 N 社媒裂变与短视频 (${(lc.fissions || []).length})`, fisHtml) +
+          sec(`5. 关联死链回调与社区商机`, btHtml + ldHtml);
+        document.getElementById('previewModal').style.display = 'flex';
+      } catch (err) {
+        showToast('加载全链路失败: ' + err.message, true);
+      }
     }
 
     async function refreshAll() {
