@@ -238,6 +238,18 @@ export function createDatabase(dbPath) {
     );
     CREATE INDEX IF NOT EXISTS idx_broken_tasks_article ON broken_link_tasks(article_id);
     CREATE INDEX IF NOT EXISTS idx_broken_tasks_site ON broken_link_tasks(site_id, status);
+
+    CREATE TABLE IF NOT EXISTS system_settings (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS site_credentials (
+      site_id TEXT PRIMARY KEY,
+      creds_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Safe schema migration for existing SQLite databases
@@ -986,6 +998,41 @@ export function createDatabase(dbPath) {
         broken_tasks: brokenTasks,
         linked_leads: linkedLeads,
       };
+    },
+
+    // --- System Settings & Per-Site Isolated Credentials ---
+    getSystemSetting(key) {
+      const row = db.prepare(`SELECT value_json FROM system_settings WHERE key = ?`).get(key);
+      if (!row?.value_json) return null;
+      try { return JSON.parse(row.value_json); } catch { return null; }
+    },
+
+    upsertSystemSetting(key, valueObj) {
+      db.prepare(`
+        INSERT INTO system_settings (key, value_json, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(key) DO UPDATE SET
+          value_json = excluded.value_json,
+          updated_at = datetime('now')
+      `).run(key, JSON.stringify(valueObj));
+      return valueObj;
+    },
+
+    getSiteCredentials(siteId) {
+      const row = db.prepare(`SELECT creds_json FROM site_credentials WHERE site_id = ?`).get(siteId);
+      if (!row?.creds_json) return {};
+      try { return JSON.parse(row.creds_json); } catch { return {}; }
+    },
+
+    upsertSiteCredentials(siteId, credsObj) {
+      db.prepare(`
+        INSERT INTO site_credentials (site_id, creds_json, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(site_id) DO UPDATE SET
+          creds_json = excluded.creds_json,
+          updated_at = datetime('now')
+      `).run(siteId, JSON.stringify(credsObj));
+      return credsObj;
     },
 
     close() {

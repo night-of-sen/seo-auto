@@ -94,16 +94,18 @@ export function mergeSitePolicy(site, saved = null) {
   };
 }
 
-export function getPlatformCredentialStatus() {
+export function getPlatformCredentialStatus({ store = null, siteId = '' } = {}) {
   const media = getAvailableMediaProviders();
+  const sc = store && siteId ? store.getSiteCredentials(siteId) : {};
+  const hasSiteWebhook = Boolean(sc.social_webhook_url || sc.aggregator_api_key || config.autonomous.socialWebhookUrl);
   return {
-    x: Boolean(process.env.X_API_KEY && process.env.X_ACCESS_TOKEN),
-    linkedin: Boolean(config.autonomous.linkedinAccessToken && config.autonomous.linkedinAuthorUrn),
-    youtube_shorts: Boolean(process.env.YOUTUBE_REFRESH_TOKEN && process.env.YOUTUBE_CLIENT_ID),
-    tiktok: Boolean(process.env.TIKTOK_ACCESS_TOKEN),
-    reddit: Boolean(process.env.REDDIT_CLIENT_ID && process.env.REDDIT_REFRESH_TOKEN),
-    social_webhook: Boolean(config.autonomous.socialWebhookUrl),
-    gsc: isGscConfigured(),
+    x: Boolean((sc.x_api_key && sc.x_access_token) || sc.x_bearer_token || (process.env.X_API_KEY && process.env.X_ACCESS_TOKEN)),
+    linkedin: Boolean((sc.linkedin_access_token && sc.linkedin_author_urn) || (config.autonomous.linkedinAccessToken && config.autonomous.linkedinAuthorUrn)),
+    youtube_shorts: Boolean((sc.youtube_client_id && sc.youtube_refresh_token) || (process.env.YOUTUBE_REFRESH_TOKEN && process.env.YOUTUBE_CLIENT_ID)),
+    tiktok: Boolean(sc.tiktok_access_token || process.env.TIKTOK_ACCESS_TOKEN),
+    reddit: Boolean((sc.reddit_client_id && sc.reddit_refresh_token) || (process.env.REDDIT_CLIENT_ID && process.env.REDDIT_REFRESH_TOKEN)),
+    social_webhook: hasSiteWebhook,
+    gsc: isGscConfigured(store),
     smtp: isSmtpConfigured(),
     flux_image: Boolean(media.image.find((p) => p.id === 'replicate_flux')?.configured),
     openai_image: Boolean(media.image.find((p) => p.id === 'openai')?.configured),

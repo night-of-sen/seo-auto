@@ -9,6 +9,8 @@ import { submitToIndexNow } from '../src/indexing/indexnow.js';
 import { formatDailyReport } from '../src/notify/notifier.js';
 import { buildSiteProfileFromSnapshot } from '../src/ai/siteAnalyzer.js';
 import { generateDisavowTxt } from '../src/backlinks/disavow.js';
+import { resolveGscServiceAccount } from '../src/autonomous/gsc.js';
+import { getPlatformCredentialStatus } from '../src/autonomous/policy.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -210,6 +212,47 @@ test('buildSiteProfileFromSnapshot and saveExistingLinks support site auto-onboa
     assert.match(disavowTxt, /^domain:spam-site\.xyz$/m);
     // Deduplicated to 1 domain entry
     assert.equal((disavowTxt.match(/domain:spam-site\.xyz/g) || []).length, 1);
+  } finally {
+    store.close();
+  }
+});
+
+test('global GSC service account and per-site social credentials remain strictly isolated per site', () => {
+  const store = createDatabase(':memory:');
+  try {
+    assert.equal(resolveGscServiceAccount(store).configured, false);
+
+    store.upsertSystemSetting('gsc_service_account', {
+      client_email: 'seo-bot@my-agency.iam.gserviceaccount.com',
+      private_key: '-----BEGIN PRIVATE KEY-----\nMOCK\n-----END PRIVATE KEY-----\n',
+    });
+    const sa = resolveGscServiceAccount(store);
+    assert.equal(sa.configured, true);
+    assert.equal(sa.email, 'seo-bot@my-agency.iam.gserviceaccount.com');
+
+    store.upsertSiteCredentials('guoyusteelstructure', {
+      gsc_property_url: 'sc-domain:guoyusteelstructure.com',
+      social_webhook_url: 'https://hook.make.com/client-guoyu',
+      linkedin_access_token: 'tok-guoyu-123',
+      linkedin_author_urn: 'urn:li:organization:11111',
+    });
+
+    store.upsertSiteCredentials('synthplay', {
+      x_api_key: 'xk-synth',
+      x_access_token: 'xt-synth',
+    });
+
+    const guoyuStatus = getPlatformCredentialStatus({ store, siteId: 'guoyusteelstructure' });
+    const synthStatus = getPlatformCredentialStatus({ store, siteId: 'synthplay' });
+
+    assert.equal(guoyuStatus.linkedin, true);
+    assert.equal(guoyuStatus.social_webhook, true);
+    assert.equal(guoyuStatus.x, false);
+    assert.equal(synthStatus.x, true);
+    assert.equal(synthStatus.social_webhook, false);
+    assert.equal(synthStatus.linkedin, false);
+    assert.equal(store.getSiteCredentials('guoyusteelstructure').gsc_property_url, 'sc-domain:guoyusteelstructure.com');
+    assert.equal(store.getSiteCredentials('synthplay').gsc_property_url, undefined);
   } finally {
     store.close();
   }

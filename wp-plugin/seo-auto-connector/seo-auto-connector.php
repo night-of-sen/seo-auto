@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.3.1
+ * Version: 1.3.2
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -18,6 +18,7 @@ define('SEO_AUTO_OPT_CATEGORY', 'seo_auto_connector_default_category');
 define('SEO_AUTO_OPT_POST_TYPE', 'seo_auto_connector_post_type');
 define('SEO_AUTO_OPT_TEMPLATE', 'seo_auto_connector_post_template');
 define('SEO_AUTO_OPT_ELEMENTOR', 'seo_auto_connector_elementor_mode');
+define('SEO_AUTO_OPT_HUB_ENABLED', 'seo_auto_connector_hub_enabled');
 define('SEO_AUTO_OPT_HUB_URL', 'seo_auto_connector_hub_url');
 define('SEO_AUTO_OPT_HUB_SITE_ID', 'seo_auto_connector_hub_site_id');
 define('SEO_AUTO_OPT_HUB_TOKEN', 'seo_auto_connector_hub_token');
@@ -390,6 +391,7 @@ function seo_auto_connector_render_settings() {
                 update_option(SEO_AUTO_OPT_TEMPLATE, sanitize_text_field($_POST['seo_auto_post_template']), false);
             }
             update_option(SEO_AUTO_OPT_ELEMENTOR, isset($_POST['seo_auto_elementor_mode']) ? '1' : '0', false);
+            update_option(SEO_AUTO_OPT_HUB_ENABLED, isset($_POST['seo_auto_hub_enabled']) ? '1' : '0', false);
             if (isset($_POST['seo_auto_hub_url'])) {
                 update_option(SEO_AUTO_OPT_HUB_URL, esc_url_raw(trim($_POST['seo_auto_hub_url'])), false);
             }
@@ -414,6 +416,7 @@ function seo_auto_connector_render_settings() {
     $currentType      = (string) get_option(SEO_AUTO_OPT_POST_TYPE, 'post');
     $currentTpl       = (string) get_option(SEO_AUTO_OPT_TEMPLATE, 'default');
     $elementorMode    = get_option(SEO_AUTO_OPT_ELEMENTOR, '1') === '1';
+    $hubEnabled       = get_option(SEO_AUTO_OPT_HUB_ENABLED, '0') === '1';
     $hubUrl           = (string) get_option(SEO_AUTO_OPT_HUB_URL, '');
     $hubSiteId        = (string) get_option(SEO_AUTO_OPT_HUB_SITE_ID, '');
     $hubToken         = (string) get_option(SEO_AUTO_OPT_HUB_TOKEN, '');
@@ -423,7 +426,7 @@ function seo_auto_connector_render_settings() {
     $templates        = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.3.1)</h1>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.3.2)</h1>
       <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">
@@ -457,7 +460,7 @@ function seo_auto_connector_render_settings() {
 
       <hr />
       <h2>📝 文章类型、路径、Elementor 与手动发文回调设置</h2>
-      <form method="post">
+      <form method="post" autocomplete="off">
         <?php wp_nonce_field('seo_auto_settings_nonce'); ?>
         <input type="hidden" name="seo_auto_action" value="save_publish_opts" />
         <table class="form-table" role="presentation">
@@ -513,12 +516,25 @@ function seo_auto_connector_render_settings() {
             </td>
           </tr>
           <tr>
-            <th scope="row">手动发文回调中控台（可选）</th>
+            <th scope="row">手动发文回调中控台（可选，默认关闭）</th>
             <td>
-              <input type="url" name="seo_auto_hub_url" class="regular-text code" placeholder="https://你的中控台域名" value="<?php echo esc_attr($hubUrl); ?>" /><br />
-              <input type="text" name="seo_auto_hub_site_id" class="regular-text code" style="margin-top:6px;" placeholder="站点 ID (例如 guoyusteelstructure)" value="<?php echo esc_attr($hubSiteId); ?>" /><br />
-              <input type="password" name="seo_auto_hub_token" class="regular-text code" style="margin-top:6px;" placeholder="中控台 API_BEARER_TOKEN" value="<?php echo esc_attr($hubToken); ?>" />
-              <p class="description">填写后，你在 WP 后台<strong>手动发布的文章</strong>也会自动通知中控台触发 8 平台外链 + 1变3社媒裂变 + 自动补内链（不会与自动发文循环触发）。</p>
+              <label style="display:block;margin-bottom:8px;">
+                <input type="checkbox" name="seo_auto_hub_enabled" value="1" <?php checked($hubEnabled); ?> />
+                <strong>启用：在 WP 后台手动发布文章时，通知 SEO Matrix 中控台</strong>（取消勾选即彻底屏蔽此回调）
+              </label>
+              <div style="margin-bottom:6px;">
+                <small><strong>① 中控台地址：</strong></small><br />
+                <input type="url" name="seo_auto_hub_url" autocomplete="off" class="regular-text code" placeholder="https://你的中控台域名" value="<?php echo esc_attr($hubUrl); ?>" />
+              </div>
+              <div style="margin-bottom:6px;">
+                <small><strong>② 站点 ID（与中控台 Tab 1 的站点 ID 一致）：</strong></small><br />
+                <input type="text" name="seo_auto_hub_site_id" autocomplete="off" class="regular-text code" placeholder="例如 guoyusteelstructure" value="<?php echo esc_attr($hubSiteId); ?>" />
+              </div>
+              <div>
+                <small><strong>③ 中控台 API_BEARER_TOKEN（来自服务器 .env，非上方 WP Token）：</strong></small><br />
+                <input type="text" name="seo_auto_hub_token" autocomplete="off" data-lpignore="true" class="regular-text code" placeholder="留空即不启用" value="<?php echo esc_attr($hubToken); ?>" />
+              </div>
+              <p class="description">此功能<strong>仅影响你在 WP 后台手动写的文章</strong>；至于触发哪些动作（外链 / 裂变 / 内链），均可在中控台 <strong>Tab 5 → 单站自治策略</strong> 里按站点逐项勾选开关。</p>
             </td>
           </tr>
         </table>
@@ -532,6 +548,9 @@ function seo_auto_connector_render_settings() {
  * Notify SEO Matrix Hub asynchronously when an editor manually publishes a post in WordPress.
  */
 add_action('transition_post_status', function ($new_status, $old_status, $post) {
+    if (get_option(SEO_AUTO_OPT_HUB_ENABLED, '0') !== '1') {
+        return;
+    }
     if ($new_status !== 'publish' || $old_status === 'publish') {
         return;
     }

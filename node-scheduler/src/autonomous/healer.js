@@ -157,7 +157,7 @@ export async function runAutoSiloForArticle({ store, site, newArticleId, newArti
  */
 export async function diagnoseSitePagesForHealing({ store, site }) {
   const published = store.listArticles({ siteId: site.id, state: 'published', limit: 60 });
-  const gsc = await fetchGscPageMetrics(site.domain);
+  const gsc = await fetchGscPageMetrics(site.domain, { store, siteId: site.id });
   const cleanHost = String(site.domain || '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
 
   const pages = [];

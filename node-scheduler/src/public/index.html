@@ -917,6 +917,74 @@
         </div>
       </section>
 
+      <!-- Agency GSC 10-Second Client Auth & Per-Site Isolated Social Credentials -->
+      <section class="card">
+        <h2>
+          <span>🔑 凭证与客户免密授权中心（当前站点独立隔离）</span>
+          <span class="hint" style="margin:0;">每个网站的社媒 Key 完全独立存储，不与其他站点混用</span>
+        </h2>
+        <div class="grid-2">
+          <!-- Left: GSC Global Service Account + 10s Client Auth Wizard -->
+          <div style="background:var(--bg);padding:14px;border:1px solid var(--border);border-radius:8px;">
+            <strong style="font-size:0.88rem;">1. Google Search Console (GSC) 零密码授权（自营 + 客户站通用）</strong>
+            <div id="gscStatusBanner" class="hint" style="margin:6px 0 8px;">检测中...</div>
+            <label>你的代理服务账号邮箱（发给任何客户，10秒只读授权，无需客户交密码）</label>
+            <div class="inline" style="margin-bottom:8px;">
+              <input id="gscBotEmail" readonly placeholder="请先在下方粘贴 1 次 Google Cloud Service Account JSON" style="flex:1;" />
+              <button class="btn btn-primary btn-sm" onclick="copyClientGscInvite()">📋 复制客户10秒授权话术</button>
+            </div>
+            <label>首次配置：粘贴 Google Cloud Service Account JSON 密钥（全站通用一次配好）</label>
+            <textarea id="gscJsonInput" style="min-height:66px;font-family:monospace;font-size:0.76rem;" placeholder='{"type":"service_account","client_email":"seo-bot@xxx.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\n..."}'></textarea>
+            <div class="inline" style="margin-top:8px;">
+              <button class="btn btn-success btn-sm" onclick="saveGscConfig()">💾 保存 GSC 服务账号</button>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+            <label>当前站点 GSC 资源标识（留空自动探测 <code>sc-domain:</code> 和 <code>https://</code>）</label>
+            <div class="inline">
+              <input id="credGscProp" placeholder="例如 sc-domain:guoyusteelstructure.com (选填)" style="flex:1;" />
+              <button id="btnTestGsc" class="btn btn-primary btn-sm" onclick="testSiteGsc()">🧪 测试此站 GSC 连通</button>
+            </div>
+          </div>
+
+          <!-- Right: Per-Site Isolated Social Credentials (Client Aggregator Bridge + Direct API Keys) -->
+          <div style="background:var(--bg);padding:14px;border:1px solid var(--border);border-radius:8px;">
+            <strong style="font-size:0.88rem;">2. 当前站点独立社媒凭证（<span id="credSiteLabel">-</span>）</strong>
+            <div class="hint" style="margin:6px 0 8px;">给客户代运营时推荐「方式 A（聚合中转 Webhook / Late / Make / Buffer）」，客户只需点 1 下登录链接，免申请任何开发者 Key！</div>
+
+            <label>方式 A（推荐客户站）：本站专属社媒聚合 Webhook URL（Make / Zapier / Buffer / Late / Upload-Post）</label>
+            <div class="row">
+              <input id="credSocialWebhook" placeholder="https://hook.make.com/xxxx 或聚合发布接口" />
+              <input id="credAggProfile" placeholder="客户 Profile Key / 账号标识 (选填)" />
+            </div>
+
+            <details style="margin-top:10px;border:1px solid var(--border);border-radius:6px;padding:8px 10px;">
+              <summary style="cursor:pointer;font-size:0.82rem;font-weight:600;color:var(--text);">方式 B（自有站直连官方 API）：展开填写本站独立 5 平台 Key（留空保持已存密钥）</summary>
+              <div class="row" style="margin-top:8px;">
+                <div><label>X (Twitter) API Key <span id="stXKey"></span></label><input id="credXKey" autocomplete="off" placeholder="留空不修改" /></div>
+                <div><label>X Access Token <span id="stXTok"></span></label><input id="credXTok" autocomplete="off" placeholder="留空不修改" /></div>
+              </div>
+              <div class="row">
+                <div><label>LinkedIn Author URN</label><input id="credLiUrn" autocomplete="off" placeholder="urn:li:organization:12345" /></div>
+                <div><label>LinkedIn Access Token <span id="stLiTok"></span></label><input id="credLiTok" autocomplete="off" placeholder="留空不修改" /></div>
+              </div>
+              <div class="row">
+                <div><label>YouTube Client ID</label><input id="credYtId" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" /></div>
+                <div><label>YouTube Refresh Token <span id="stYtTok"></span></label><input id="credYtTok" autocomplete="off" placeholder="留空不修改" /></div>
+              </div>
+              <div class="row">
+                <div><label>TikTok Access Token <span id="stTtTok"></span></label><input id="credTtTok" autocomplete="off" placeholder="留空不修改" /></div>
+                <div><label>Reddit Client ID &amp; Refresh Token <span id="stRdTok"></span></label><div class="inline"><input id="credRdId" autocomplete="off" placeholder="Client ID" style="width:45%;" /><input id="credRdTok" autocomplete="off" placeholder="Refresh Token" style="width:55%;" /></div></div>
+              </div>
+            </details>
+
+            <div class="inline" style="margin-top:12px;">
+              <button id="btnSaveCreds" class="btn btn-success btn-sm" onclick="saveSiteCredentials()">💾 保存本站独立社媒凭证</button>
+              <span class="hint" style="margin:0;">保存后上方 5 平台状态灯立即变绿</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="grid-2">
         <!-- Phase 2: Omni-Channel 1-to-N Social Fission + Direct Video Production -->
         <section class="card" style="margin-bottom:0;">
@@ -1623,18 +1691,121 @@
       }
     }
 
+    async function saveGscConfig() {
+      const rawJson = document.getElementById('gscJsonInput').value.trim();
+      if (!rawJson) return showToast('请先粘贴 Google Cloud Service Account JSON', true);
+      try {
+        const res = await api('/api/autonomous/gsc/config', {
+          method: 'PUT',
+          body: JSON.stringify({ service_account_json: rawJson }),
+        });
+        document.getElementById('gscJsonInput').value = '';
+        showToast(`✅ GSC 服务账号已保存：${res.client_email}！现在可复制话术发给客户 10 秒授权。`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('保存 GSC 失败: ' + err.message, true);
+      }
+    }
+
+    function copyClientGscInvite() {
+      const email = document.getElementById('gscBotEmail').value.trim();
+      if (!email) return showToast('请先保存你的 Google Cloud Service Account JSON 密钥', true);
+      const invite = `您好！为了帮您的网站自动监测 Google 排名波动与 SEO 诊断，请按以下 10 秒步骤授予只读权限（完全无需提供密码，我们也无法修改您的网站）：\n1. 打开 Google Search Console (https://search.google.com/search-console)\n2. 左下角点击「设置 (Settings)」→「用户和权限 (Users and permissions)」\n3. 点击右上角「添加用户 (Add user)」\n4. 邮箱粘贴：${email}\n5. 权限选择：「受限 (Restricted)」即可 → 点击「添加」。完成后告诉我一声就行！`;
+      copyRawText(invite);
+    }
+
+    async function testSiteGsc() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      const propUrl = document.getElementById('credGscProp').value.trim();
+      const btn = document.getElementById('btnTestGsc');
+      btn.disabled = true;
+      btn.textContent = '⏳ 测试中...';
+      try {
+        const res = await api('/api/autonomous/gsc/test', {
+          method: 'POST',
+          body: JSON.stringify({ site_id: siteId, gsc_property_url: propUrl }),
+        });
+        if (!res.configured) {
+          showToast('尚未配置全局 GSC Service Account JSON', true);
+        } else if (res.connected) {
+          showToast(`✅ GSC 连通成功 (${res.matched_property})！近 14 天拉到 ${res.pages_count} 页 · ${res.total_impressions_14d} 曝光 · ${res.total_clicks_14d} 点击`);
+        } else {
+          showToast(`⚠️ 未能访问此站 GSC：${res.error || '请确认该站已在 GSC 中添加了服务账号邮箱'}`, true);
+        }
+      } catch (err) {
+        showToast('测试失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🧪 测试此站 GSC 连通';
+      }
+    }
+
+    async function saveSiteCredentials() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const payload = {
+        gsc_property_url: document.getElementById('credGscProp').value.trim(),
+        social_webhook_url: document.getElementById('credSocialWebhook').value.trim(),
+        aggregator_profile_key: document.getElementById('credAggProfile').value.trim(),
+        x_api_key: document.getElementById('credXKey').value.trim(),
+        x_access_token: document.getElementById('credXTok').value.trim(),
+        linkedin_author_urn: document.getElementById('credLiUrn').value.trim(),
+        linkedin_access_token: document.getElementById('credLiTok').value.trim(),
+        youtube_client_id: document.getElementById('credYtId').value.trim(),
+        youtube_refresh_token: document.getElementById('credYtTok').value.trim(),
+        tiktok_access_token: document.getElementById('credTtTok').value.trim(),
+        reddit_client_id: document.getElementById('credRdId').value.trim(),
+        reddit_refresh_token: document.getElementById('credRdTok').value.trim(),
+      };
+      try {
+        await api(`/api/autonomous/credentials/${encodeURIComponent(siteId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        ['credXKey', 'credXTok', 'credLiTok', 'credYtTok', 'credTtTok', 'credRdTok'].forEach(id => {
+          document.getElementById(id).value = '';
+        });
+        showToast(`💾 站点 "${siteId}" 的独立社媒凭证已加密保存！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('保存凭证失败: ' + err.message, true);
+      }
+    }
+
     async function loadAutonomousAll() {
       const siteId = document.getElementById('autoSiteSelect').value;
       if (!siteId) return;
+      document.getElementById('credSiteLabel').textContent = siteId;
       try {
-        const [ov, polRes, fis, leads, logs, arts] = await Promise.all([
+        const [ov, polRes, gscCfg, siteCredRes, fis, leads, logs, arts] = await Promise.all([
           api('/api/autonomous/overview'),
           api(`/api/autonomous/policy/${encodeURIComponent(siteId)}`),
+          api('/api/autonomous/gsc/config'),
+          api(`/api/autonomous/credentials/${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/fissions?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/leads?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/heal-logs?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
         ]);
+
+        document.getElementById('gscBotEmail').value = gscCfg.client_email || '';
+        document.getElementById('gscStatusBanner').textContent = gscCfg.configured
+          ? `✅ 全局代理服务账号已就绪 (${gscCfg.client_email}) —— 任何客户站只需 10 秒添加此邮箱为只读用户即可直连`
+          : '⚪ 尚未配置代理服务账号：在 Google Cloud 免费建 1 个 Service Account，把 JSON 粘贴到下方即可覆盖所有自有站与客户站';
+
+        const pf = siteCredRes.public_fields || {};
+        document.getElementById('credGscProp').value = pf.gsc_property_url || '';
+        document.getElementById('credSocialWebhook').value = pf.social_webhook_url || '';
+        document.getElementById('credAggProfile').value = pf.aggregator_profile_key || '';
+        document.getElementById('credLiUrn').value = pf.linkedin_author_urn || '';
+        document.getElementById('credYtId').value = pf.youtube_client_id || '';
+        document.getElementById('credRdId').value = pf.reddit_client_id || '';
+        document.getElementById('stXKey').textContent = pf.x_api_key_set ? '✅已存' : '';
+        document.getElementById('stXTok').textContent = pf.x_access_token_set ? '✅已存' : '';
+        document.getElementById('stLiTok').textContent = pf.linkedin_access_token_set ? '✅已存' : '';
+        document.getElementById('stYtTok').textContent = pf.youtube_refresh_token_set ? '✅已存' : '';
+        document.getElementById('stTtTok').textContent = pf.tiktok_access_token_set ? '✅已存' : '';
+        document.getElementById('stRdTok').textContent = pf.reddit_refresh_token_set ? '✅已存' : '';
 
         renderSitePolicyForm(polRes.policy, polRes.credentials);
 

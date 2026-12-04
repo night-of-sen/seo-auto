@@ -84,16 +84,21 @@ Return ONLY raw JSON with exact keys:
 /**
  * Optional official API / Webhook push for generated social assets.
  */
-async function tryAutoPushSocial({ platform, content, title, targetUrl, site }) {
+async function tryAutoPushSocial({ store, platform, content, title, targetUrl, site }) {
   if (config.mockMode) return { status: 'draft', publishedUrl: '' };
 
-  // 1. Official LinkedIn Posts API (if configured)
-  if (platform === 'linkedin' && config.autonomous.linkedinAccessToken && config.autonomous.linkedinAuthorUrn) {
+  const sc = store && site?.id ? store.getSiteCredentials(site.id) : {};
+  const liToken = sc.linkedin_access_token || config.autonomous.linkedinAccessToken;
+  const liUrn = sc.linkedin_author_urn || config.autonomous.linkedinAuthorUrn;
+  const webhookUrl = sc.social_webhook_url || config.autonomous.socialWebhookUrl;
+
+  // 1. Official LinkedIn Posts API (per-site credentials first)
+  if (platform === 'linkedin' && liToken && liUrn) {
     try {
       const resp = await axios.post(
         'https://api.linkedin.com/v2/ugcPosts',
         {
-          author: config.autonomous.linkedinAuthorUrn,
+          author: liUrn,
           lifecycleState: 'PUBLISHED',
           specificContent: {
             'com.linkedin.ugc.ShareContent': {
@@ -105,7 +110,7 @@ async function tryAutoPushSocial({ platform, content, title, targetUrl, site }) 
         },
         {
           headers: {
-            Authorization: `Bearer ${config.autonomous.linkedinAccessToken}`,
+            Authorization: `Bearer ${liToken}`,
             'X-Restli-Protocol-Version': '2.0.0',
             'Content-Type': 'application/json',
           },
@@ -114,21 +119,28 @@ async function tryAutoPushSocial({ platform, content, title, targetUrl, site }) 
       );
       return { status: 'published', publishedUrl: resp.headers?.['x-restli-id'] ? `https://www.linkedin.com/feed/update/${resp.headers['x-restli-id']}` : '' };
     } catch (err) {
-      logger.warn('LinkedIn auto-push failed, saved as draft', { err: err.message });
+      logger.warn('LinkedIn auto-push failed, saved as draft', { siteId: site?.id, err: err.message });
     }
   }
 
-  // 2. Generic Social Webhook (Make.com / Zapier / Buffer / n8n)
-  if (config.autonomous.socialWebhookUrl) {
+  // 2. Per-site Client Social Bridge Webhook (Make.com / Zapier / Buffer / Late / Upload-Post)
+  if (webhookUrl) {
     try {
       await axios.post(
-        config.autonomous.socialWebhookUrl,
-        { site_id: site.id, platform, title, content, target_url: targetUrl },
+        webhookUrl,
+        {
+          site_id: site.id,
+          profile_key: sc.aggregator_profile_key || '',
+          platform,
+          title,
+          content,
+          target_url: targetUrl,
+        },
         { timeout: 10_000 }
       );
       return { status: 'published', publishedUrl: '' };
     } catch (err) {
-      logger.warn('Social webhook push failed, saved as draft', { platform, err: err.message });
+      logger.warn('Social webhook push failed, saved as draft', { siteId: site?.id, platform, err: err.message });
     }
   }
 
@@ -147,6 +159,7 @@ export async function runFissionForArticle({ store, site, articleId, article, pu
     const content = generated[platform];
     if (!content) continue;
     const pushRes = await tryAutoPushSocial({
+      store,
       platform,
       content,
       title,

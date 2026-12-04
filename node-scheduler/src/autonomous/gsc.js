@@ -2,8 +2,15 @@ import crypto from 'node:crypto';
 import axios from 'axios';
 import { config } from '../config.js';
 
-export function isGscConfigured() {
-  return Boolean(config.autonomous.gscClientEmail && config.autonomous.gscPrivateKey);
+export function resolveGscServiceAccount(store = null) {
+  const saved = store ? store.getSystemSetting('gsc_service_account') : null;
+  const email = (saved?.client_email || config.autonomous.gscClientEmail || '').trim();
+  const privateKey = (saved?.private_key || config.autonomous.gscPrivateKey || '').trim();
+  return { email, privateKey, configured: Boolean(email && privateKey) };
+}
+
+export function isGscConfigured(store = null) {
+  return resolveGscServiceAccount(store).configured;
 }
 
 function base64url(input) {
@@ -14,9 +21,9 @@ function base64url(input) {
     .replace(/\//g, '_');
 }
 
-async function getGoogleAccessToken() {
-  const email = config.autonomous.gscClientEmail;
-  const privateKey = config.autonomous.gscPrivateKey.replace(/\\n/g, '\n');
+async function getGoogleAccessToken(store = null) {
+  const { email, privateKey: rawKey } = resolveGscServiceAccount(store);
+  const privateKey = rawKey.replace(/\\n/g, '\n');
   const now = Math.floor(Date.now() / 1000);
 
   const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
@@ -86,28 +93,36 @@ async function queryGscPeriod(token, propertyUrl, startDate, endDate) {
 
 /**
  * Fetch 14-day vs previous-14-day GSC metrics keyed by normalized URL.
- * Automatically tries both URL-prefix property (https://domain/) and Domain property (sc-domain:domain).
+ * Supports UI-saved global Service Account + optional per-site custom property URL (e.g. sc-domain:client.com).
  */
-export async function fetchGscPageMetrics(siteDomain) {
-  if (!isGscConfigured()) {
-    return { configured: false, metrics: new Map(), error: null };
+export async function fetchGscPageMetrics(siteDomain, { store = null, siteId = '' } = {}) {
+  const sa = resolveGscServiceAccount(store);
+  if (!sa.configured) {
+    return { configured: false, service_email: '', matched_property: '', metrics: new Map(), error: null };
   }
 
   try {
-    const token = await getGoogleAccessToken();
+    const token = await getGoogleAccessToken(store);
+    const siteCreds = store && siteId ? store.getSiteCredentials(siteId) : {};
     const cleanHost = String(siteDomain || '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    const propCandidates = [`https://${cleanHost}/`, `sc-domain:${cleanHost}`];
+    const propCandidates = [];
+    if (siteCreds?.gsc_property_url) {
+      propCandidates.push(String(siteCreds.gsc_property_url).trim());
+    }
+    propCandidates.push(`sc-domain:${cleanHost}`, `https://${cleanHost}/`, `https://www.${cleanHost}/`);
 
     let recentMap = null;
     let prevMap = null;
+    let matchedProp = '';
     let lastErr = null;
 
-    for (const prop of propCandidates) {
+    for (const prop of [...new Set(propCandidates)]) {
       try {
         [recentMap, prevMap] = await Promise.all([
           queryGscPeriod(token, prop, fmtDate(16), fmtDate(2)),
           queryGscPeriod(token, prop, fmtDate(30), fmtDate(17)),
         ]);
+        matchedProp = prop;
         lastErr = null;
         break;
       } catch (err) {
@@ -116,21 +131,39 @@ export async function fetchGscPageMetrics(siteDomain) {
     }
 
     if (!recentMap) {
-      return { configured: true, metrics: new Map(), error: lastErr || 'GSC property not accessible' };
+      return {
+        configured: true,
+        service_email: sa.email,
+        matched_property: '',
+        metrics: new Map(),
+        error: lastErr || `请确认客户已在 GSC 将 ${sa.email} 添加为「受限」用户`,
+      };
     }
 
     const combined = new Map();
     for (const [url, rec] of recentMap.entries()) {
       const prev = prevMap?.get(url) || null;
-      const positionDrop = prev ? Number((rec.position - prev.position).toFixed(1)) : 0; // positive = worse rank
+      const positionDrop = prev ? Number((rec.position - prev.position).toFixed(1)) : 0;
       combined.set(url, {
         ...rec,
         prev_position: prev?.position || null,
         position_drop: positionDrop,
       });
     }
-    return { configured: true, metrics: combined, error: null };
+    return {
+      configured: true,
+      service_email: sa.email,
+      matched_property: matchedProp,
+      metrics: combined,
+      error: null,
+    };
   } catch (err) {
-    return { configured: true, metrics: new Map(), error: err.message };
+    return {
+      configured: true,
+      service_email: sa.email,
+      matched_property: '',
+      metrics: new Map(),
+      error: err.message,
+    };
   }
 }

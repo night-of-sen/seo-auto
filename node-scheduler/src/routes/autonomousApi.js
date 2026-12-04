@@ -6,7 +6,7 @@ import {
   diagnoseSitePagesForHealing,
   healSingleArticle,
 } from '../autonomous/healer.js';
-import { isGscConfigured } from '../autonomous/gsc.js';
+import { isGscConfigured, resolveGscServiceAccount, fetchGscPageMetrics } from '../autonomous/gsc.js';
 import { runCommunityRadarForSite } from '../autonomous/radar.js';
 import { mergeSitePolicy, getPlatformCredentialStatus } from '../autonomous/policy.js';
 import { autoSyndicateArticle } from '../backlinks/syndicator.js';
@@ -35,7 +35,7 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
         auto_silo: config.autonomous.autoSiloOnPublish,
         community_radar: config.autonomous.communityRadarEnabled,
         seo_heal: config.autonomous.seoHealEnabled,
-        gsc_configured: isGscConfigured(),
+        gsc_configured: isGscConfigured(store),
         video_provider_ready: vidProviders.length > 0 ? vidProviders[0].id : '',
       },
       kpis,
@@ -243,7 +243,7 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
       res.json({
         site_id: site.id,
         policy: mergeSitePolicy(site, saved),
-        credentials: getPlatformCredentialStatus(),
+        credentials: getPlatformCredentialStatus({ store, siteId: site.id }),
       });
     } catch (err) {
       res.status(404).json({ error: err.message });
@@ -260,7 +260,151 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
         saved: true,
         site_id: site.id,
         policy: merged,
-        credentials: getPlatformCredentialStatus(),
+        credentials: getPlatformCredentialStatus({ store, siteId: site.id }),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- Agency Global GSC Service Account Config & Live Test ---
+  router.get('/gsc/config', (req, res) => {
+    const sa = resolveGscServiceAccount(store);
+    res.json({
+      configured: sa.configured,
+      client_email: sa.email,
+    });
+  });
+
+  router.put('/gsc/config', (req, res) => {
+    try {
+      const { service_account_json, client_email, private_key } = req.body || {};
+      let email = String(client_email || '').trim();
+      let key = String(private_key || '').trim();
+
+      if (service_account_json) {
+        const parsed = typeof service_account_json === 'string'
+          ? JSON.parse(service_account_json)
+          : service_account_json;
+        email = String(parsed.client_email || email).trim();
+        key = String(parsed.private_key || key).trim();
+      }
+
+      if (!email || !key || !key.includes('PRIVATE KEY')) {
+        return res.status(400).json({ error: '请粘贴有效的 Google Cloud Service Account JSON（需包含 client_email 和 private_key）' });
+      }
+
+      store.upsertSystemSetting('gsc_service_account', { client_email: email, private_key: key });
+      res.json({ saved: true, configured: true, client_email: email });
+    } catch (err) {
+      res.status(400).json({ error: `JSON 解析失败: ${err.message}` });
+    }
+  });
+
+  router.post('/gsc/test', async (req, res) => {
+    try {
+      const { site_id, gsc_property_url } = req.body || {};
+      if (!site_id) return res.status(400).json({ error: 'site_id is required' });
+      const site = getSiteConfig(site_id);
+      if (gsc_property_url !== undefined) {
+        const cur = store.getSiteCredentials(site.id);
+        store.upsertSiteCredentials(site.id, { ...cur, gsc_property_url: String(gsc_property_url || '').trim() });
+      }
+      const result = await fetchGscPageMetrics(site.domain, { store, siteId: site.id });
+      let totalClicks = 0;
+      let totalImpressions = 0;
+      for (const m of result.metrics.values()) {
+        totalClicks += m.clicks;
+        totalImpressions += m.impressions;
+      }
+      res.json({
+        configured: result.configured,
+        connected: Boolean(result.configured && !result.error && result.matched_property),
+        service_email: result.service_email,
+        matched_property: result.matched_property,
+        pages_count: result.metrics.size,
+        total_clicks_14d: totalClicks,
+        total_impressions_14d: totalImpressions,
+        error: result.error,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- Per-Site Isolated Social & GSC Credentials ---
+  router.get('/credentials/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const sc = store.getSiteCredentials(site.id);
+      res.json({
+        site_id: site.id,
+        status: getPlatformCredentialStatus({ store, siteId: site.id }),
+        public_fields: {
+          gsc_property_url: sc.gsc_property_url || '',
+          social_webhook_url: sc.social_webhook_url || '',
+          aggregator_profile_key: sc.aggregator_profile_key || '',
+          linkedin_author_urn: sc.linkedin_author_urn || '',
+          x_api_key_set: Boolean(sc.x_api_key),
+          x_access_token_set: Boolean(sc.x_access_token),
+          linkedin_access_token_set: Boolean(sc.linkedin_access_token),
+          youtube_client_id: sc.youtube_client_id || '',
+          youtube_refresh_token_set: Boolean(sc.youtube_refresh_token),
+          tiktok_access_token_set: Boolean(sc.tiktok_access_token),
+          reddit_client_id: sc.reddit_client_id || '',
+          reddit_refresh_token_set: Boolean(sc.reddit_refresh_token),
+        },
+      });
+    } catch (err) {
+      res.status(404).json({ error: err.message });
+    }
+  });
+
+  router.put('/credentials/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const existing = store.getSiteCredentials(site.id);
+      const body = req.body || {};
+
+      // Non-secret fields overwrite directly; secret token fields only overwrite when non-empty (or explicitly cleared with "__CLEAR__")
+      const next = { ...existing };
+      const plainKeys = [
+        'gsc_property_url',
+        'social_webhook_url',
+        'aggregator_profile_key',
+        'linkedin_author_urn',
+        'youtube_client_id',
+        'reddit_client_id',
+      ];
+      for (const k of plainKeys) {
+        if (body[k] !== undefined) next[k] = String(body[k]).trim();
+      }
+
+      const secretKeys = [
+        'x_api_key',
+        'x_api_secret',
+        'x_access_token',
+        'x_access_secret',
+        'linkedin_access_token',
+        'youtube_client_secret',
+        'youtube_refresh_token',
+        'tiktok_access_token',
+        'reddit_client_secret',
+        'reddit_refresh_token',
+      ];
+      for (const k of secretKeys) {
+        if (body[k] === '__CLEAR__') {
+          delete next[k];
+        } else if (typeof body[k] === 'string' && body[k].trim() !== '') {
+          next[k] = body[k].trim();
+        }
+      }
+
+      store.upsertSiteCredentials(site.id, next);
+      res.json({
+        saved: true,
+        site_id: site.id,
+        status: getPlatformCredentialStatus({ store, siteId: site.id }),
       });
     } catch (err) {
       res.status(400).json({ error: err.message });
