@@ -11,6 +11,7 @@ import { buildSiteProfileFromSnapshot } from '../src/ai/siteAnalyzer.js';
 import { generateDisavowTxt } from '../src/backlinks/disavow.js';
 import { resolveGscServiceAccount } from '../src/autonomous/gsc.js';
 import { getPlatformCredentialStatus } from '../src/autonomous/policy.js';
+import { healSingleArticle, auditArticleHealth } from '../src/autonomous/healer.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -253,6 +254,75 @@ test('global GSC service account and per-site social credentials remain strictly
     assert.equal(synthStatus.linkedin, false);
     assert.equal(store.getSiteCredentials('guoyusteelstructure').gsc_property_url, 'sc-domain:guoyusteelstructure.com');
     assert.equal(store.getSiteCredentials('synthplay').gsc_property_url, undefined);
+  } finally {
+    store.close();
+  }
+});
+
+test('healSingleArticle cures thin orphan article with expanded words, internal links, and higher score', async () => {
+  const store = createDatabase(':memory:');
+  try {
+    const site = {
+      id: 'globalfacthub',
+      name: 'Global Fact Hub',
+      domain: 'https://globalfacthub.com',
+      type: 'webhook',
+      language: 'en',
+      style_profile: 'saas-modern',
+      publish: { webhook_url: 'https://globalfacthub.com/api/ingest' },
+      indexing: { enabled: false },
+    };
+
+    // Seed sibling internal pages on the same site
+    store.saveExistingLinks('globalfacthub', [
+      'https://globalfacthub.com/guides/aeo-geo-audit-tools',
+      'https://globalfacthub.com/guides/geo-audit-toolkit',
+      'https://globalfacthub.com/guides/geo-assessment-tool',
+    ]);
+
+    const { article } = store.upsertKeyword({
+      siteId: 'globalfacthub',
+      keyword: 'ai search engine optimization services',
+      intent: 'commercial',
+      publishStatus: 'publish',
+    });
+
+    const thinGen = {
+      title: "AI Search Engine Optimization Services: 2025 Buyer's Guide",
+      slug: 'ai-search-engine-optimization-services',
+      meta_title: 'AI SEO Services 2025 Guide',
+      meta_description: 'Compare AI SEO services.',
+      focus_keyword: 'ai search engine optimization services',
+      summary_bullets: ['Short bullet 1', 'Short bullet 2'],
+      content_html: '<h2>Intro</h2><p>' + 'AI search engine optimization helps brands get cited by language models. '.repeat(60) + '</p>',
+      faq: [
+        { question: 'What is AI SEO?', answer: 'Optimizing for AI search citations.' },
+        { question: 'How much does it cost?', answer: 'Depends on scope.' },
+      ],
+      tags: ['AI SEO'],
+    };
+
+    const row = store.updateState(article.id, 'published', {
+      generated_json: JSON.stringify(thinGen),
+      rendered_html: thinGen.content_html,
+      published_url: 'https://globalfacthub.com/guides/ai-search-engine-optimization-services',
+      published_at: new Date().toISOString(),
+    });
+
+    const beforeAudit = auditArticleHealth({ full: row, site });
+    assert.ok(beforeAudit.word_count < 900);
+    assert.equal(beforeAudit.internal_links, 0);
+    assert.ok(beforeAudit.health_score < 70);
+
+    const res = await healSingleArticle({ store, site, articleId: article.id });
+    assert.ok(res.after.word_count > res.before.word_count);
+    assert.ok(res.after.internal_links >= 2);
+    assert.ok(res.after.health_score > res.before.health_score);
+
+    const updated = store.getArticleById(article.id);
+    const updatedGen = JSON.parse(updated.generated_json);
+    assert.equal(updatedGen.slug, 'ai-search-engine-optimization-services');
+    assert.match(updatedGen.title, /2026/);
   } finally {
     store.close();
   }

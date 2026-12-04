@@ -11,7 +11,7 @@ async function evaluateAndDraftReply({ site, post }) {
     };
   }
 
-  const client = new OpenAI({ apiKey: config.llm.apiKey, baseURL: config.llm.baseUrl });
+  const client = new OpenAI({ apiKey: config.llm.apiKey, baseURL: config.llm.baseUrl, timeout: 25_000 });
   const completion = await client.chat.completions.create({
     model: config.llm.model,
     temperature: 0.45,
@@ -21,7 +21,7 @@ async function evaluateAndDraftReply({ site, post }) {
       {
         role: 'system',
         content: `You are an expert community advisor representing "${site.name}" (${site.domain}).
-Evaluate a Reddit post for genuine buyer/user intent (0-100):
+Evaluate a Reddit/Quora/HN post for genuine buyer/user intent (0-100):
 - 80-100: Actively asking for recommendations, quotes, tools, or solutions matching our niche.
 - 40-79: General discussion where helpful advice fits.
 - 0-39: Off-topic, meme, rant, or spam.
@@ -54,13 +54,13 @@ Return ONLY raw JSON: { "intent_score": 85, "suggested_reply": "..." }`,
 
 /**
  * Phase 3: Zero-Ban High-Intent Community Radar
- * Scans Reddit public JSON for buyer questions, scores intent with DeepSeek,
- * saves high-intent leads, and pushes instant ready-to-paste alerts to Telegram/Feishu.
+ * Scans Reddit/Quora/HN for buyer questions in parallel, skips already-captured URLs,
+ * scores intent with DeepSeek in bounded batches, and pushes instant alerts.
  */
 export async function runCommunityRadarForSite({ store, site, keywords = [], minIntentScore = 50 }) {
   const kws = keywords.length
     ? keywords
-    : (site.auto_discovery?.seed_keywords || [site.name || site.id]).slice(0, 3);
+    : (site.auto_discovery?.seed_keywords || [site.name || site.id]).slice(0, 2);
 
   const resp = await axios.post(
     `${config.scraperUrl}/autonomous/community-radar`,
@@ -69,15 +69,29 @@ export async function runCommunityRadarForSite({ store, site, keywords = [], min
       limit_per_keyword: 6,
       mock: config.mockMode,
     },
-    { timeout: 35_000 }
+    { timeout: 75_000 }
   );
 
   const posts = resp.data?.posts || [];
+  const existingLeads = store.listCommunityLeads({ siteId: site.id, limit: 200 });
+  const existingUrls = new Set(existingLeads.map((l) => String(l.post_url || '').trim()));
+
+  // Only score fresh URLs not already stored for this site (saves tokens & latency on repeat scans)
+  const freshPosts = posts.filter((p) => p.post_url && !existingUrls.has(String(p.post_url).trim())).slice(0, 8);
   const savedLeads = [];
 
-  for (const post of posts.slice(0, 8)) {
-    try {
-      const evalRes = await evaluateAndDraftReply({ site, post });
+  for (let i = 0; i < freshPosts.length; i += 3) {
+    const batch = freshPosts.slice(i, i + 3);
+    const evaluated = await Promise.allSettled(
+      batch.map(async (post) => {
+        const evalRes = await evaluateAndDraftReply({ site, post });
+        return { post, evalRes };
+      })
+    );
+
+    for (const item of evaluated) {
+      if (item.status !== 'fulfilled') continue;
+      const { post, evalRes } = item.value;
       if (evalRes.intent_score < minIntentScore) continue;
 
       const { created, lead } = store.upsertCommunityLead({
@@ -99,8 +113,6 @@ export async function runCommunityRadarForSite({ store, site, keywords = [], min
           body: `原帖：${post.title}\n直达：${post.post_url}\n\n💬 已写好拟人回复（直接复制发帖）：\n${evalRes.suggested_reply}`,
         }).catch(() => {});
       }
-    } catch {
-      continue;
     }
   }
 

@@ -1963,7 +1963,7 @@
       }
     }
 
-    async function runHealDiagnose() {
+    async function runHealDiagnose(opts = {}) {
       const siteId = document.getElementById('autoSiteSelect').value;
       if (!siteId) return showToast('请先选择站点', true);
       const btn = document.getElementById('btnDiagnoseSite');
@@ -1979,7 +1979,7 @@
           ? (res.gsc_error
               ? `⚠️ GSC 已配置但拉取受限 (${res.gsc_error})，当前已基于实测内容体检完成 ${res.total_pages} 页诊断（建议翻新 ${res.needs_heal_count} 页）`
               : `✅ 已拉取 Google Search Console 14天实测数据 + 页面体检：共 ${res.total_pages} 页，其中 ${res.needs_heal_count} 页建议翻新`)
-          : `ℹ️ 当前基于实测页面体检诊断 ${res.total_pages} 页（建议翻新 ${res.needs_heal_count} 页）。如需叠加 GSC 曝光/排名下滑监测，在 .env 填入 GSC_CLIENT_EMAIL 与 GSC_PRIVATE_KEY 即可。`;
+          : `ℹ️ 当前基于实测页面体检诊断 ${res.total_pages} 页（建议翻新 ${res.needs_heal_count} 页）。如需叠加 GSC 曝光/排名下滑监测，在上方「🔑 凭证与客户免密授权中心」粘贴 GSC JSON 一键接入即可。`;
 
         const tbody = document.getElementById('healDiagnoseBody');
         const pages = res.pages || [];
@@ -2004,7 +2004,9 @@
               <td><button class="btn btn-success btn-sm" onclick="runSingleHealFromTable(${p.article_id}, this)">🩹 翻新</button></td>
             </tr>`).join('')
           : `<tr><td colspan="6" style="color:var(--muted);text-align:center;">该站点暂无已发布文章</td></tr>`;
-        showToast(`🩺 页面体检完成：共检测 ${res.total_pages} 篇，自动勾选 ${res.needs_heal_count} 篇待翻新页面`);
+        if (!opts.silent) {
+          showToast(`🩺 页面体检完成：共检测 ${res.total_pages} 篇，自动勾选 ${res.needs_heal_count} 篇待翻新页面`);
+        }
       } catch (err) {
         showToast('页面诊断失败: ' + err.message, true);
       } finally {
@@ -2018,8 +2020,8 @@
       btnEl.textContent = '⏳ 翻新中...';
       try {
         const res = await api(`/api/autonomous/heal/${articleId}`, { method: 'POST' });
-        showToast(`🩹 文章 #${articleId} 自愈翻新完成！${res.summary}`);
-        await Promise.all([loadAutonomousAll(), runHealDiagnose()]);
+        await Promise.all([loadAutonomousAll(), runHealDiagnose({ silent: true })]);
+        showToast(`🩹 文章 #${articleId} 翻新完成！${res.summary}`);
       } catch (err) {
         showToast('翻新失败: ' + err.message, true);
       } finally {
@@ -2040,8 +2042,8 @@
           method: 'POST',
           body: JSON.stringify({ site_id: siteId, article_ids: ids }),
         });
+        await Promise.all([loadAutonomousAll(), runHealDiagnose({ silent: true })]);
         showToast(`🩹 选择性自愈完成：成功翻新 ${res.succeeded}/${res.processed} 篇（均保留原 Slug）！`);
-        await Promise.all([loadAutonomousAll(), runHealDiagnose()]);
       } catch (err) {
         showToast('批量自愈失败: ' + err.message, true);
       } finally {

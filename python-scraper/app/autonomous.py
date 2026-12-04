@@ -1,3 +1,4 @@
+import asyncio
 import math
 import re
 from collections import Counter
@@ -157,86 +158,99 @@ async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResp
     seen_urls = set()
     counts = {"reddit": 0, "quora": 0, "hackernews": 0}
 
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        # Tier 1: DataForSEO Google SERP — dedicated Reddit query first, then Quora (100% immune to VPS IP blocks)
+    async with httpx.AsyncClient(timeout=16.0) as client:
+        # Tier 1: DataForSEO Google SERP — run Reddit & Quora queries IN PARALLEL (~6-10s instead of 40s+)
         if settings.dataforseo_login and settings.dataforseo_password:
             auth = (settings.dataforseo_login, settings.dataforseo_password)
             serp_url = f"{settings.dataforseo_base_url.rstrip('/')}/serp/google/organic/live/advanced"
 
+            async def _query_dataforseo(plat: str, query: str) -> List[CommunityPost]:
+                out: List[CommunityPost] = []
+                try:
+                    serp_resp = await client.post(
+                        serp_url,
+                        auth=auth,
+                        json=[
+                            {
+                                "keyword": query,
+                                "location_code": settings.dataforseo_location_code,
+                                "language_code": settings.dataforseo_language_code or "en",
+                                "device": "desktop",
+                                "os": "windows",
+                                "depth": 12,
+                            }
+                        ],
+                        timeout=15.0,
+                    )
+                    if serp_resp.status_code != 200:
+                        return out
+                    data = serp_resp.json()
+                    task = (data.get("tasks") or [{}])[0]
+                    if task.get("status_code") != 20000:
+                        return out
+                    items = ((task.get("result") or [{}])[0]).get("items") or []
+                    for it in items:
+                        if it.get("type") != "organic":
+                            continue
+                        url = (it.get("url") or "").strip()
+                        title = (it.get("title") or "").strip()
+                        if not url or not title:
+                            continue
+                        if plat == "reddit" and "reddit.com" not in url.lower():
+                            continue
+                        if plat == "quora" and "quora.com" not in url.lower():
+                            continue
+                        sub_match = re.search(r"reddit\.com/(r/[^/]+)", url, re.I)
+                        out.append(
+                            CommunityPost(
+                                platform=plat,
+                                post_url=url,
+                                title=title[:220],
+                                snippet=(it.get("description") or "")[:400],
+                                subreddit="Quora" if plat == "quora" else (sub_match.group(1) if sub_match else "Reddit"),
+                                score=12,
+                                num_comments=5,
+                            )
+                        )
+                        if len(out) >= req.limit_per_keyword:
+                            break
+                except Exception:
+                    return out
+                return out
+
+            tasks = []
             for kw in req.keywords[:2]:
                 short_kw = " ".join(kw.split()[:5])
-                for plat, q in [
-                    ("reddit", f"site:reddit.com/r {short_kw}"),
-                    ("quora", f"site:quora.com {short_kw}"),
-                ]:
-                    try:
-                        serp_resp = await client.post(
-                            serp_url,
-                            auth=auth,
-                            json=[
-                                {
-                                    "keyword": q,
-                                    "location_code": settings.dataforseo_location_code,
-                                    "language_code": settings.dataforseo_language_code or "en",
-                                    "device": "desktop",
-                                    "os": "windows",
-                                    "depth": 15,
-                                }
-                            ],
-                        )
-                        if serp_resp.status_code != 200:
-                            continue
-                        data = serp_resp.json()
-                        task = (data.get("tasks") or [{}])[0]
-                        if task.get("status_code") != 20000:
-                            continue
-                        items = ((task.get("result") or [{}])[0]).get("items") or []
-                        added_for_plat = 0
-                        for it in items:
-                            if it.get("type") != "organic":
-                                continue
-                            url = (it.get("url") or "").strip()
-                            title = (it.get("title") or "").strip()
-                            if not url or not title or url in seen_urls:
-                                continue
-                            if plat == "reddit" and "reddit.com" not in url.lower():
-                                continue
-                            if plat == "quora" and "quora.com" not in url.lower():
-                                continue
-                            seen_urls.add(url)
-                            sub_match = re.search(r"reddit\.com/(r/[^/]+)", url, re.I)
-                            posts.append(
-                                CommunityPost(
-                                    platform=plat,
-                                    post_url=url,
-                                    title=title[:220],
-                                    snippet=(it.get("description") or "")[:400],
-                                    subreddit="Quora" if plat == "quora" else (sub_match.group(1) if sub_match else "Reddit"),
-                                    score=12,
-                                    num_comments=5,
-                                )
-                            )
-                            counts[plat] += 1
-                            added_for_plat += 1
-                            if added_for_plat >= req.limit_per_keyword:
-                                break
-                    except Exception:
-                        continue
+                tasks.append(_query_dataforseo("reddit", f"site:reddit.com/r {short_kw}"))
+                tasks.append(_query_dataforseo("quora", f"site:quora.com {short_kw}"))
 
-        # Tier 2: Reddit public Atom/RSS feed fallback if DataForSEO returned < 2 Reddit threads
+            batches = await asyncio.gather(*tasks, return_exceptions=True)
+            for batch in batches:
+                if not isinstance(batch, list):
+                    continue
+                for post in batch:
+                    if post.post_url in seen_urls:
+                        continue
+                    seen_urls.add(post.post_url)
+                    posts.append(post)
+                    counts[post.platform] = counts.get(post.platform, 0) + 1
+
+        # Tier 2: Reddit public Atom/RSS feed fallback in parallel if DataForSEO returned < 2 Reddit threads
         if counts["reddit"] < 2:
             headers = {"User-Agent": settings.user_agent}
-            for kw in req.keywords[:2]:
+
+            async def _query_reddit_rss(kw: str) -> List[CommunityPost]:
+                out: List[CommunityPost] = []
                 try:
                     rss_resp = await client.get(
                         "https://www.reddit.com/search.rss",
                         params={"q": kw, "sort": "new", "t": "month"},
                         headers=headers,
                         follow_redirects=True,
-                        timeout=10.0,
+                        timeout=6.0,
                     )
                     if rss_resp.status_code != 200:
-                        continue
+                        return out
                     entries = re.findall(r"<entry>(.*?)</entry>", rss_resp.text, re.S)
                     for entry in entries[: req.limit_per_keyword]:
                         link_m = re.search(r'<link[^>]+href="([^"]+)"', entry)
@@ -245,11 +259,10 @@ async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResp
                             continue
                         url = link_m.group(1).strip()
                         title = re.sub(r"<[^>]+>", "", title_m.group(1)).strip()
-                        if not url or not title or url in seen_urls:
+                        if not url or not title:
                             continue
-                        seen_urls.add(url)
                         sub_match = re.search(r"reddit\.com/(r/[^/]+)", url, re.I)
-                        posts.append(
+                        out.append(
                             CommunityPost(
                                 platform="reddit",
                                 post_url=url,
@@ -260,9 +273,20 @@ async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResp
                                 num_comments=2,
                             )
                         )
-                        counts["reddit"] += 1
                 except Exception:
+                    return out
+                return out
+
+            rss_batches = await asyncio.gather(*[_query_reddit_rss(kw) for kw in req.keywords[:2]], return_exceptions=True)
+            for batch in rss_batches:
+                if not isinstance(batch, list):
                     continue
+                for post in batch:
+                    if post.post_url in seen_urls:
+                        continue
+                    seen_urls.add(post.post_url)
+                    posts.append(post)
+                    counts["reddit"] += 1
 
         # Tier 3: Hacker News Algolia ONLY if Reddit + Quora returned < 4 results total
         if (counts["reddit"] + counts["quora"]) < 4:
@@ -271,7 +295,7 @@ async def scan_community_radar(req: CommunityRadarRequest) -> CommunityRadarResp
                     hn_resp = await client.get(
                         "https://hn.algolia.com/api/v1/search_by_date",
                         params={"query": kw, "tags": "ask_hn", "hitsPerPage": 4},
-                        timeout=10.0,
+                        timeout=6.0,
                     )
                     if hn_resp.status_code != 200:
                         continue
