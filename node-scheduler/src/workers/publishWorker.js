@@ -41,17 +41,47 @@ async function resolveArticleImage({ policy, article, keyword, site }) {
   return fetchFeaturedImage({ keyword: article.focus_keyword || keyword, site });
 }
 
-export function startPublishWorker({ connection, store, fissionQueue = null, healQueue = null }) {
+export function startPublishWorker({ connection, store, publishQueue = null, fissionQueue = null, healQueue = null }) {
   const worker = new Worker(
     QUEUE_NAMES.PUBLISH,
     async (job) => {
-      const { articleId } = job.data;
+      const { articleId, manualForce = false } = job.data;
       const row = store.getArticleById(articleId);
       if (!row) {
         throw new Error(`Article ${articleId} not found in SQLite`);
       }
 
       const site = getSiteConfig(row.site_id);
+
+      // Hard publish-time rate-limit enforcement (skipped ONLY when user explicitly triggers manualForce)
+      if (!manualForce && publishQueue) {
+        const rate = store.checkPublishRateLimit(row.site_id, {
+          dailyLimit: site.publish?.daily_limit || 10,
+          dripIntervalMinutes: site.publish?.drip_interval_minutes || 60,
+        });
+        if (!rate.allowed) {
+          store.updateState(articleId, 'queued_publish', {
+            scheduled_publish_at: rate.nextSlotIso,
+            error_message: null,
+          });
+          await publishQueue.add(
+            'publish-article',
+            { articleId, manualForce: false },
+            {
+              jobId: `publish-${articleId}-defer-${Date.now()}`,
+              delay: Math.max(60_000, rate.waitMs),
+            }
+          );
+          logger.info('Deferred publish to enforce live daily_limit / drip_interval', {
+            articleId,
+            siteId: row.site_id,
+            reason: rate.reason,
+            nextSlotIso: rate.nextSlotIso,
+          });
+          return { deferred: true, reason: rate.reason, nextSlotIso: rate.nextSlotIso };
+        }
+      }
+
       const policy = mergeSitePolicy(site, store.getSitePolicy(site.id));
       const article = JSON.parse(row.generated_json);
 
@@ -215,7 +245,7 @@ export function startPublishWorker({ connection, store, fissionQueue = null, hea
     },
     {
       connection,
-      concurrency: config.concurrency.publish,
+      concurrency: 1,
     }
   );
 

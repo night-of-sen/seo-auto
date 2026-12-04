@@ -65,6 +65,7 @@ async function main() {
   const publishWorker = startPublishWorker({
     connection: createRedisConnection('publish-worker'),
     store,
+    publishQueue,
     fissionQueue,
     healQueue,
   });

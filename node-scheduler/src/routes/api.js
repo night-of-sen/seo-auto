@@ -246,7 +246,7 @@ export function createApiRouter({ store, scrapeQueue, publishQueue, fissionQueue
 
       await publishQueue.add(
         'publish-article',
-        { articleId },
+        { articleId, manualForce: true },
         { jobId: `publish-${articleId}-now-${Date.now()}`, delay: 0 }
       );
 

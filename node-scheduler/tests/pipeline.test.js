@@ -91,11 +91,27 @@ test('SQLite store enforces idempotency deduplication and drip-feed slot spacing
 
     store.updateState(first.article.id, 'published', {
       published_url: 'https://defengstructures.com/prefab-steel-warehouse/',
+      published_at: new Date().toISOString(),
       featured_image_url: 'https://images.pexels.com/photos/mock.jpeg',
       indexed_status: 'mock_submitted',
     });
+
+    // Hard publish-time rate-limit check: dailyLimit=2 requires >=12h spacing
+    const rateAfter1 = store.checkPublishRateLimit('defengstructures', { dailyLimit: 2, dripIntervalMinutes: 60 });
+    assert.equal(rateAfter1.allowed, false);
+    assert.ok(rateAfter1.waitMs >= 11 * 60 * 60 * 1000, `Expected >=11h spacing for 2/day, got ${rateAfter1.waitMs}`);
+
+    const secondArt = store.upsertKeyword({ siteId: 'defengstructures', keyword: 'steel workshop' });
+    store.updateState(secondArt.article.id, 'published', {
+      published_url: 'https://defengstructures.com/steel-workshop/',
+      published_at: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+    });
+    const rateAfter2 = store.checkPublishRateLimit('defengstructures', { dailyLimit: 2, dripIntervalMinutes: 60 });
+    assert.equal(rateAfter2.allowed, false);
+    assert.match(rateAfter2.reason, /daily_limit/);
+
     const summary = store.getDailySummary();
-    assert.equal(summary.totals.total_published, 1);
+    assert.equal(summary.totals.total_published, 2);
     const report = formatDailyReport({ mockMode: true, ...summary });
     assert.match(report.title, /每日自动化战报/);
     assert.match(report.body, /defengstructures/);

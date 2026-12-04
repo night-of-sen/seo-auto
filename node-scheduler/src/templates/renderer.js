@@ -72,10 +72,10 @@ function renderB2bIndustrial({ article, site }) {
   const faqHtml = (article.faq || [])
     .map(
       (item) => `
-      <div style="border-bottom:1px solid #d1d5db;padding:12px 0;">
-        <h3 style="margin:0 0 6px;font-size:1.05rem;color:#111827;">${escapeHtml(item.question)}</h3>
-        <p style="margin:0;color:#374151;line-height:1.6;">${escapeHtml(item.answer)}</p>
-      </div>`
+      <details style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;padding:12px 16px;background:#f8fafc;">
+        <summary style="cursor:pointer;font-weight:700;font-size:1.02rem;color:#0f172a;list-style:disclosure-closed;">${escapeHtml(item.question)}</summary>
+        <p style="margin:10px 0 0;color:#334155;line-height:1.65;">${escapeHtml(item.answer)}</p>
+      </details>`
     )
     .join('');
 
@@ -119,8 +119,10 @@ function renderWpTheme({ article, site }) {
   const faqHtml = (article.faq || [])
     .map(
       (item) => `
-<h3>${escapeHtml(item.question)}</h3>
-<p>${escapeHtml(item.answer)}</p>`
+<details style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;padding:12px 16px;background:#f8fafc;">
+  <summary style="cursor:pointer;font-weight:600;color:#0f172a;">${escapeHtml(item.question)}</summary>
+  <p style="margin:10px 0 0;line-height:1.65;">${escapeHtml(item.answer)}</p>
+</details>`
     )
     .join('\n');
 

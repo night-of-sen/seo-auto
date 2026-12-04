@@ -3,7 +3,7 @@
  * Plugin Name: SEO Auto Matrix Connector
  * Plugin URI: https://github.com/night-of-sen/seo-auto
  * Description: One-click connector for SEO Matrix Pipeline. Provides an authenticated /wp-json/seo-auto/v1/ingest endpoint, automatic Featured Image sideloading, Yoast & Rank Math SEO meta writing, FAQ JSON-LD preservation, and built-in virtual IndexNow verification.
- * Version: 1.3.0
+ * Version: 1.3.1
  * Author: SEO Auto Matrix
  * License: MIT
  */
@@ -107,7 +107,20 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
     $status      = in_array($data['status'] ?? 'publish', ['publish', 'draft', 'pending'], true)
         ? $data['status']
         : 'publish';
-    $contentHtml = (string) $data['content_html'];
+    $rawContentHtml = (string) $data['content_html'];
+    // Extract JSON-LD <script> blocks out of visible HTML so Elementor/wp_kses_post NEVER leaks raw JSON text
+    $jsonLdBlocks = [];
+    $contentHtml  = preg_replace_callback(
+        '/<script\b[^>]*type=["\']application\/ld\+json["\'][^>]*>(.*?)<\/script>/is',
+        function ($m) use (&$jsonLdBlocks) {
+            $json = trim($m[1]);
+            if ($json !== '') {
+                $jsonLdBlocks[] = $json;
+            }
+            return '';
+        },
+        $rawContentHtml
+    );
     $metaTitle   = sanitize_text_field($data['meta_title'] ?? $title);
     $metaDesc    = sanitize_text_field($data['meta_description'] ?? '');
     $focusKw     = sanitize_text_field($data['focus_keyword'] ?? '');
@@ -135,7 +148,7 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
         $postArgs['post_category'] = [$defaultCat];
     }
 
-    // Preserve JSON-LD <script type="application/ld+json"> during insert & set anti-loop guard
+    // Set anti-loop guard during insert/update
     $GLOBALS['seo_auto_ingesting'] = true;
     kses_remove_filters();
     $postId = $existing ? wp_update_post($postArgs, true) : wp_insert_post($postArgs, true);
@@ -144,6 +157,11 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
 
     if (is_wp_error($postId)) {
         return new WP_Error('seo_auto_insert_failed', $postId->get_error_message(), ['status' => 500]);
+    }
+
+    // Store extracted JSON-LD cleanly in post meta for <head> output
+    if (!empty($jsonLdBlocks)) {
+        update_post_meta($postId, '_seo_auto_jsonld', wp_slash(wp_json_encode($jsonLdBlocks)));
     }
 
     // Apply selected theme/Elementor template if configured
@@ -273,14 +291,63 @@ function seo_auto_connector_handle_ingest(WP_REST_Request $request) {
 }
 
 /**
- * Universal layout safety net: for posts published via this connector that are NOT rendered by Elementor,
- * ensure a clean centered max-width container so full-width themes never push text to the screen edges.
+ * Output extracted FAQ/Article JSON-LD cleanly inside <head> + clean collapsible FAQ accordion CSS.
+ */
+add_action('wp_head', function () {
+    if (!is_singular()) {
+        return;
+    }
+    $postId = get_queried_object_id();
+    if (!$postId) {
+        return;
+    }
+    $rawMeta = get_post_meta($postId, '_seo_auto_jsonld', true);
+    if (is_string($rawMeta) && $rawMeta !== '') {
+        $blocks = json_decode($rawMeta, true);
+        if (is_array($blocks)) {
+            foreach ($blocks as $json) {
+                if (is_string($json) && trim($json) !== '') {
+                    echo "\n<script type=\"application/ld+json\">" . $json . "</script>\n";
+                }
+            }
+        }
+    }
+    if (get_post_meta($postId, '_seo_auto_managed', true) === '1') {
+        echo "<style>
+.seo-article details, .seo-wp-article details { border:1px solid #e2e8f0; border-radius:8px; margin-bottom:10px; padding:12px 16px; background:#f8fafc; }
+.seo-article details summary, .seo-wp-article details summary { cursor:pointer; font-weight:700; color:#0f172a; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+.seo-article details summary::-webkit-details-marker, .seo-wp-article details summary::-webkit-details-marker { display:none; }
+.seo-article details summary::after, .seo-wp-article details summary::after { content:'+'; font-size:1.2em; font-weight:700; color:#2563eb; margin-left:12px; }
+.seo-article details[open] summary::after, .seo-wp-article details[open] summary::after { content:'−'; }
+</style>\n";
+    }
+}, 20);
+
+/**
+ * Strip any leaked raw schema.org JSON-LD text (from older posts published before v1.3.1).
+ */
+function seo_auto_strip_leaked_jsonld($html) {
+    if (!is_string($html) || strpos($html, '"@context"') === false) {
+        return $html;
+    }
+    $html = preg_replace('/<p[^>]*>\s*\{\s*["&][^<]*"@context"[^<]*"schema\.org"[\s\S]*?\}\s*<\/p>/i', '', $html);
+    $html = preg_replace('/\{\s*"@context"\s*:\s*"https?:\/\/schema\.org"\s*,\s*"@type"\s*:\s*"FAQPage"[\s\S]*?\}\s*\]\s*\}/i', '', $html);
+    return $html;
+}
+
+add_filter('elementor/widget/render_content', function ($content) {
+    return seo_auto_strip_leaked_jsonld($content);
+}, 20);
+
+/**
+ * Universal layout safety net: clean leaked JSON-LD and ensure centered container for non-Elementor posts.
  */
 add_filter('the_content', function ($content) {
     if (!is_singular() || !in_the_loop() || !is_main_query()) {
         return $content;
     }
-    $postId = get_the_ID();
+    $content = seo_auto_strip_leaked_jsonld($content);
+    $postId  = get_the_ID();
     if (!$postId || get_post_meta($postId, '_seo_auto_managed', true) !== '1') {
         return $content;
     }
@@ -356,7 +423,7 @@ function seo_auto_connector_render_settings() {
     $templates        = wp_get_theme()->get_page_templates(null, $currentType);
     ?>
     <div class="wrap">
-      <h1>⚡ SEO Auto Matrix 连接器 (v1.3.0)</h1>
+      <h1>⚡ SEO Auto Matrix 连接器 (v1.3.1)</h1>
       <p>直接复制下面三项粘贴到 <strong>SEO Matrix 中控台</strong>（对接方式选 <code>通用 Webhook / WP 插件</code>，前端风格选 <code>WordPress / Elementor 主题原生继承</code>）即可无缝继承主题与 Elementor 样式！</p>
 
       <table class="form-table" role="presentation">

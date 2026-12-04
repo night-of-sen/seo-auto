@@ -59,7 +59,7 @@ export function startGenerateWorker({ connection, store, publishQueue }) {
 
       await publishQueue.add(
         'publish-article',
-        { articleId },
+        { articleId, manualForce: Boolean(immediatePublish) },
         {
           jobId: `publish-${articleId}`,
           delay: delayMs,

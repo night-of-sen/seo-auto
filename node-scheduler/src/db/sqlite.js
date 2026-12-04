@@ -313,9 +313,10 @@ export function createDatabase(dbPath) {
       const nowMs = Date.now();
       const row = db
         .prepare(
-          `SELECT MAX(scheduled_publish_at) AS last_slot
+          `SELECT MAX(scheduled_publish_at) AS last_scheduled,
+                  MAX(published_at) AS last_published
            FROM articles
-           WHERE site_id = ? AND scheduled_publish_at IS NOT NULL`
+           WHERE site_id = ?`
         )
         .get(siteId);
 
@@ -323,18 +324,70 @@ export function createDatabase(dbPath) {
       const minSpacingFromDailyMs = Math.ceil((24 * 60 * 60 * 1000) / Math.max(1, dailyLimit));
       const effectiveSpacingMs = Math.max(intervalMs, minSpacingFromDailyMs);
 
+      const candidates = [row?.last_scheduled, row?.last_published]
+        .map((v) => (v ? Date.parse(v) : NaN))
+        .filter((t) => !Number.isNaN(t));
+      const lastMs = candidates.length ? Math.max(...candidates) : NaN;
+
       let nextSlotMs = nowMs;
-      if (row?.last_slot) {
-        const lastMs = Date.parse(row.last_slot);
-        if (!Number.isNaN(lastMs) && lastMs + effectiveSpacingMs > nowMs) {
-          nextSlotMs = lastMs + effectiveSpacingMs;
-        }
+      if (!Number.isNaN(lastMs) && lastMs + effectiveSpacingMs > nowMs) {
+        nextSlotMs = lastMs + effectiveSpacingMs;
       }
 
       return {
         delayMs: Math.max(0, nextSlotMs - nowMs),
         scheduledIso: new Date(nextSlotMs).toISOString(),
       };
+    },
+
+    /**
+     * Hard publish-time rate-limit check enforced by publishWorker right before publishing.
+     * Guarantees a site NEVER exceeds dailyLimit in any rolling 24h window or bursts within effectiveSpacingMs,
+     * even if dailyLimit was lowered after jobs were already queued or containers restarted.
+     */
+    checkPublishRateLimit(siteId, { dailyLimit = 10, dripIntervalMinutes = 60 } = {}) {
+      const nowMs = Date.now();
+      const window24hIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+      const recent = db
+        .prepare(
+          `SELECT published_at FROM articles
+           WHERE site_id = ? AND state = 'published' AND published_at IS NOT NULL AND published_at >= ?
+           ORDER BY published_at ASC`
+        )
+        .all(siteId, window24hIso);
+
+      const effectiveLimit = Math.max(1, Number(dailyLimit) || 1);
+      const intervalMs = Math.max(1, Number(dripIntervalMinutes) || 60) * 60 * 1000;
+      const minSpacingFromDailyMs = Math.ceil((24 * 60 * 60 * 1000) / effectiveLimit);
+      const effectiveSpacingMs = Math.max(intervalMs, minSpacingFromDailyMs);
+
+      if (recent.length >= effectiveLimit) {
+        const oldestMs = Date.parse(recent[0].published_at);
+        const nextAllowedMs = Number.isNaN(oldestMs)
+          ? nowMs + effectiveSpacingMs
+          : Math.max(nowMs + 60_000, oldestMs + 24 * 60 * 60 * 1000 + 60_000);
+        return {
+          allowed: false,
+          reason: `daily_limit (${recent.length}/${effectiveLimit} in last 24h)`,
+          waitMs: nextAllowedMs - nowMs,
+          nextSlotIso: new Date(nextAllowedMs).toISOString(),
+        };
+      }
+
+      if (recent.length > 0) {
+        const latestMs = Date.parse(recent[recent.length - 1].published_at);
+        if (!Number.isNaN(latestMs) && latestMs + effectiveSpacingMs > nowMs) {
+          const nextAllowedMs = latestMs + effectiveSpacingMs + 30_000;
+          return {
+            allowed: false,
+            reason: `drip_interval (${Math.round(effectiveSpacingMs / 60000)}m spacing)`,
+            waitMs: nextAllowedMs - nowMs,
+            nextSlotIso: new Date(nextAllowedMs).toISOString(),
+          };
+        }
+      }
+
+      return { allowed: true, reason: 'ok', waitMs: 0, nextSlotIso: new Date(nowMs).toISOString() };
     },
 
     saveExistingLinks(siteId, urls = []) {
