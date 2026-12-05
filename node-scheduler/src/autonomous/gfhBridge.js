@@ -26,11 +26,17 @@ export function resolveGfhBridgeConfig({ store = null, site = null } = {}) {
     .replace(/\/+$/, '');
 
   const webhookUrl = String(site?.publish?.webhook_url || '').toLowerCase();
-  const isGfhWebhook = webhookUrl.includes('globalfacthub.com');
-  const webhookSecret = isGfhWebhook ? String(site?.publish?.webhook_secret || '').trim() : '';
+  const domainLower = String(site?.domain || '').toLowerCase();
+  const isGfhSite = webhookUrl.includes('globalfacthub.com') || domainLower.includes('globalfacthub.com');
+  const sitePublishToken = isGfhSite
+    ? String(site?.publish?.bearer_token || site?.publish?.webhook_secret || '').trim()
+    : '';
+  const envFallback = String(
+    config.autonomous.gfhBridgeToken || process.env.SAAS_GLOBALFACTHUB_TOKEN || ''
+  ).trim();
 
   const token = String(
-    sc.gfh_bridge_token || webhookSecret || config.autonomous.gfhBridgeToken || ''
+    sc.gfh_bridge_token || sitePublishToken || envFallback
   ).trim();
 
   return {
@@ -40,9 +46,9 @@ export function resolveGfhBridgeConfig({ store = null, site = null } = {}) {
     configured: Boolean(baseUrl && token),
     tokenSource: sc.gfh_bridge_token
       ? 'site_credentials'
-      : webhookSecret
-        ? 'site_webhook_secret'
-        : config.autonomous.gfhBridgeToken
+      : sitePublishToken
+        ? 'site_publish_bearer_token'
+        : envFallback
           ? 'env'
           : 'none',
   };

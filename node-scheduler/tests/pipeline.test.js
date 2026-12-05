@@ -344,7 +344,7 @@ test('GFH bridge config, First-Party Facts, @graph Schema deduplication, and #4-
       style_profile: 'saas-dense',
       publish: {
         webhook_url: 'https://app.globalfacthub.com/api/v1/seo/ingest',
-        webhook_secret: 'shared-ingest-token-123',
+        bearer_token: 'shared-ingest-token-123',
       },
       cta: { heading: 'Run Free Audit', description: '90s check', button_url: 'https://globalfacthub.com', button_text: 'Start' },
     };
@@ -357,11 +357,11 @@ test('GFH bridge config, First-Party Facts, @graph Schema deduplication, and #4-
       cta: { heading: 'Get Quote', description: 'Factory direct', button_url: 'https://guoyusteelstructure.com/contact', button_text: 'Quote' },
     };
 
-    // Auto-reuse SEO_INGEST_TOKEN for globalfacthub
+    // Auto-reuse SEO_INGEST_TOKEN (site.publish.bearer_token) for globalfacthub
     const gfhBridge = resolveGfhBridgeConfig({ store, site: gfhSite });
     assert.equal(gfhBridge.configured, true);
     assert.equal(gfhBridge.token, 'shared-ingest-token-123');
-    assert.equal(gfhBridge.tokenSource, 'site_webhook_secret');
+    assert.equal(gfhBridge.tokenSource, 'site_publish_bearer_token');
 
     // First-party facts formatting & prompt injection
     const savedFacts = saveSiteFirstPartyFacts({
