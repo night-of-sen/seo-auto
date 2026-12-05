@@ -102,7 +102,7 @@ function getOpenAIClient() {
   return openaiClient;
 }
 
-export async function generateSeoArticle({ site, keyword, intent, serpData, internalLinks }) {
+export async function generateSeoArticle({ site, keyword, intent, serpData, internalLinks, firstPartyFactsText = '' }) {
   if (config.mockMode) {
     return buildMockArticle({ site, keyword, serpData });
   }
@@ -114,6 +114,7 @@ export async function generateSeoArticle({ site, keyword, intent, serpData, inte
     intent,
     serpData,
     internalLinks,
+    firstPartyFactsText,
   });
 
   const completion = await client.chat.completions.create({

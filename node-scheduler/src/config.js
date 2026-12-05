@@ -117,6 +117,8 @@ export const config = {
     socialWebhookUrl: process.env.SOCIAL_WEBHOOK_URL || '',
     gscClientEmail: process.env.GSC_CLIENT_EMAIL || '',
     gscPrivateKey: process.env.GSC_PRIVATE_KEY || '',
+    gfhBridgeBaseUrl: process.env.GFH_BRIDGE_BASE_URL || 'https://app.globalfacthub.com',
+    gfhBridgeToken: process.env.GFH_BRIDGE_TOKEN || process.env.SEO_BRIDGE_TOKEN || process.env.SEO_INGEST_TOKEN || '',
   },
 };
 

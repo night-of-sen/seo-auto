@@ -12,6 +12,12 @@ import { generateDisavowTxt } from '../src/backlinks/disavow.js';
 import { resolveGscServiceAccount } from '../src/autonomous/gsc.js';
 import { getPlatformCredentialStatus } from '../src/autonomous/policy.js';
 import { healSingleArticle, auditArticleHealth } from '../src/autonomous/healer.js';
+import {
+  resolveGfhBridgeConfig,
+  saveSiteFirstPartyFacts,
+  formatFirstPartyFactsForPrompt,
+} from '../src/autonomous/gfhBridge.js';
+import { buildSeoPrompts } from '../src/ai/prompts.js';
 
 test('parseAndValidateArticle strips markdown fences and validates Zod schema', () => {
   const raw = '```json\n' + JSON.stringify({
@@ -323,6 +329,105 @@ test('healSingleArticle cures thin orphan article with expanded words, internal 
     const updatedGen = JSON.parse(updated.generated_json);
     assert.equal(updatedGen.slug, 'ai-search-engine-optimization-services');
     assert.match(updatedGen.title, /2026/);
+  } finally {
+    store.close();
+  }
+});
+
+test('GFH bridge config, First-Party Facts, @graph Schema deduplication, and #4-#20 AI Overview detection work together', () => {
+  const store = createDatabase(':memory:');
+  try {
+    const gfhSite = {
+      id: 'globalfacthub',
+      name: 'Global Fact Hub',
+      domain: 'https://globalfacthub.com',
+      style_profile: 'saas-dense',
+      publish: {
+        webhook_url: 'https://app.globalfacthub.com/api/v1/seo/ingest',
+        webhook_secret: 'shared-ingest-token-123',
+      },
+      cta: { heading: 'Run Free Audit', description: '90s check', button_url: 'https://globalfacthub.com', button_text: 'Start' },
+    };
+    const clientSite = {
+      id: 'guoyusteelstructure',
+      name: 'Guoyu Steel',
+      domain: 'https://guoyusteelstructure.com',
+      style_profile: 'b2b-industrial',
+      protect_cta_nosnippet: true,
+      cta: { heading: 'Get Quote', description: 'Factory direct', button_url: 'https://guoyusteelstructure.com/contact', button_text: 'Quote' },
+    };
+
+    // Auto-reuse SEO_INGEST_TOKEN for globalfacthub
+    const gfhBridge = resolveGfhBridgeConfig({ store, site: gfhSite });
+    assert.equal(gfhBridge.configured, true);
+    assert.equal(gfhBridge.token, 'shared-ingest-token-123');
+    assert.equal(gfhBridge.tokenSource, 'site_webhook_secret');
+
+    // First-party facts formatting & prompt injection
+    const savedFacts = saveSiteFirstPartyFacts({
+      store,
+      siteId: 'globalfacthub',
+      patch: {
+        manual_facts: ['Live 7+1 AI engines verified daily'],
+        ai_citation_index: {
+          report_title: 'AI Citation Index Q4 2026',
+          report_url: 'https://globalfacthub.com/benchmarks/ai-citation-index',
+          leaderboard_summary: { domains_audited: 19, llms_txt_adoption_pct: 52.6, open_ai_crawlers_pct: 94.7, jsonld_adoption_pct: 57.9, avg_readiness_score: 79.9 },
+        },
+      },
+    });
+    const factsText = formatFirstPartyFactsForPrompt(savedFacts);
+    assert.match(factsText, /52\.6%/);
+    assert.match(factsText, /Live 7\+1 AI engines/);
+
+    const { systemPrompt, userPrompt } = buildSeoPrompts({
+      site: gfhSite,
+      keyword: 'best ai overview tracking tools',
+      intent: 'commercial',
+      serpData: {},
+      firstPartyFactsText: factsText,
+    });
+    assert.match(systemPrompt, /INFORMATION GAIN/);
+    assert.match(systemPrompt, /40–60 word/);
+    assert.match(userPrompt, /AI Citation Index Q4 2026/);
+
+    // Schema deduplication: globalfacthub gets FAQPage-only; client site gets full @graph + data-nosnippet
+    const sampleArticle = {
+      title: 'Test Guide',
+      meta_description: 'Test desc',
+      summary_bullets: ['Bullet 1'],
+      content_html: '<h2>What is this?</h2><p>Answer text.</p>',
+      faq: [{ question: 'Q1?', answer: 'A1.' }],
+    };
+    const gfhHtml = renderArticleHtml({ article: sampleArticle, site: gfhSite });
+    assert.match(gfhHtml, /"FAQPage"/);
+    assert.doesNotMatch(gfhHtml, /"@graph"/);
+
+    const clientHtml = renderArticleHtml({ article: sampleArticle, site: clientSite });
+    assert.match(clientHtml, /"@graph"/);
+    assert.match(clientHtml, /"Organization"/);
+    assert.match(clientHtml, /"Article"/);
+    assert.match(clientHtml, /"FAQPage"/);
+    assert.match(clientHtml, /data-nosnippet/);
+
+    // GSC #4-#20 AI Overview striking-distance detection
+    const health = auditArticleHealth({
+      full: {
+        id: 99,
+        keyword: 'ai overview tracking',
+        published_url: 'https://globalfacthub.com/guides/ai-overview-tracking',
+        generated_json: JSON.stringify({
+          title: 'AI Overview Tracking',
+          content_html: '<h2>Q1</h2><p>' + 'word '.repeat(500) + '</p><h2>Q2</h2><p>' + 'word '.repeat(500) + '</p><h2>Q3</h2><p><a href="https://globalfacthub.com/a">A</a></p>',
+          faq: [{ question: 'Q1', answer: 'A1' }, { question: 'Q2', answer: 'A2' }],
+        }),
+        published_at: new Date().toISOString(),
+      },
+      site: gfhSite,
+      gscMetric: { clicks: 10, impressions: 400, ctr: 0.025, position: 7.2, position_drop: 0 },
+    });
+    assert.equal(health.recommended_heal, true);
+    assert.ok(health.issues.some((i) => i.includes('4-20名AI概览潜力页')));
   } finally {
     store.close();
   }

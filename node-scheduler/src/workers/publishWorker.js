@@ -13,6 +13,7 @@ import { pingBacklinkUrls } from '../backlinks/indexer.js';
 import { generateBrokenLinkEmail } from '../backlinks/outreachAi.js';
 import { isSmtpConfigured, sendOutreachEmail } from '../backlinks/mailer.js';
 import { mergeSitePolicy } from '../autonomous/policy.js';
+import { notifyGfhPublished } from '../autonomous/gfhBridge.js';
 
 async function resolveArticleImage({ policy, article, keyword, site }) {
   const strategy = policy?.image_strategy || 'unsplash';
@@ -171,6 +172,20 @@ export function startPublishWorker({ connection, store, publishQueue = null, fis
       }
       if (isLivePublish && config.autonomous.autoSiloOnPublish && policy.auto_silo && healQueue) {
         await healQueue.add('auto-silo', { action: 'auto_silo', articleId }, { jobId: `silo-${articleId}-${Date.now()}` }).catch(() => {});
+      }
+
+      // Step 6B: Notify Global Fact Hub to schedule 7-day AI citation retest (non-blocking)
+      if (isLivePublish) {
+        await notifyGfhPublished({
+          store,
+          site,
+          publishedUrl: result.publishedUrl,
+          slug: article.slug || '',
+          actionType: 'create_article',
+          buyerQuestion: row.keyword,
+          changedSummary: `Published 2026 AI-ready article "${article.title || row.keyword}"`,
+          retestDays: 7,
+        }).catch(() => {});
       }
 
       // Step 7 (Cross-Module Chain #2): Callback any Broken-Link Replacement Tasks waiting on this article!

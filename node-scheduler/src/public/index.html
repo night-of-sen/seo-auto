@@ -985,6 +985,50 @@
         </div>
       </section>
 
+      <!-- Global Fact Hub Bidirectional Bridge + 2026 Information Gain First-Party Facts -->
+      <section class="card">
+        <h2>
+          <span>🌐 Global Fact Hub 双向桥接 &amp; 2026 一手事实库（Information Gain）</span>
+          <div class="inline">
+            <button id="btnSyncGfh" class="btn btn-primary btn-sm" onclick="syncGfhContext()">🔄 一键同步 GFH 上下文</button>
+            <button id="btnLoadRetests" class="btn btn-ghost btn-sm" onclick="loadGfhRetests()">📅 查看 7 天复测队列</button>
+          </div>
+        </h2>
+        <div id="gfhStatusBanner" class="hint" style="margin-bottom:12px;">正在读取 GFH 桥接状态...</div>
+        <div class="grid-2" style="gap:16px;">
+          <!-- Left: Single-Site First-Party Facts (Information Gain) -->
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:rgba(15,23,42,0.35);">
+            <h3 style="margin:0 0 8px;font-size:0.95rem;">📊 单站一手事实库（每篇写文/翻新自动注入，拒绝纯重写）</h3>
+            <div id="gfhIndexSummary" style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">尚未同步 GFH AI Citation Index 实测数据</div>
+            <label>手动补充本站独家一手数据 / 参数 / 报价区间 / 案例（每行一条，所有客户站均可填写）</label>
+            <textarea id="gfhManualFacts" rows="5" placeholder="例：Our factory holds ISO 9001 & CE EN 1090-2 certifications with 18-day average fabrication lead time&#10;例：Standard 2000㎡ clear-span steel warehouse turnkey cost in 2026 ranges from $68 to $95/㎡ FOB"></textarea>
+            <details style="margin-top:8px;">
+              <summary style="cursor:pointer;font-size:0.8rem;color:var(--muted);">⚙️ 高级：自定义本站 GFH 桥接地址 / Token（主站 globalfacthub 自动复用 webhook_secret，无需重复填）</summary>
+              <div class="grid-2" style="gap:8px;margin-top:8px;">
+                <div><label>GFH 服务地址</label><input id="gfhBridgeUrl" autocomplete="off" placeholder="https://app.globalfacthub.com" /></div>
+                <div><label>GFH Bridge Token</label><input id="gfhBridgeToken" autocomplete="off" placeholder="留空复用默认/不修改" /></div>
+              </div>
+            </details>
+            <div class="inline" style="margin-top:10px;">
+              <button class="btn btn-success btn-sm" onclick="saveSiteFacts()">💾 保存一手事实与桥接配置</button>
+              <span class="hint" style="margin:0;">写新文 &amp; 自愈翻新会自动引用</span>
+            </div>
+          </div>
+
+          <!-- Right: Citation Gaps Dispatch Table + 7-Day Retests -->
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:rgba(15,23,42,0.35);">
+            <h3 style="margin:0 0 8px;font-size:0.95rem;">🎯 GFH AI 引用缺口派单台（4–20 名冲刺翻新 / 缺口建文）</h3>
+            <div style="max-height:230px;overflow:auto;">
+              <table>
+                <thead><tr><th>优先级 / 动作</th><th>买家真实提问 / 未被引用引擎</th><th>操作</th></tr></thead>
+                <tbody id="gfhGapsBody"><tr><td colspan="3" style="color:var(--muted);text-align:center;">点击右上角「🔄 一键同步 GFH 上下文」拉取引用缺口、一手数据、AI 偏爱目录与站内指南</td></tr></tbody>
+              </table>
+            </div>
+            <div id="gfhRetestsBox" style="margin-top:10px;font-size:0.78rem;color:var(--muted);"></div>
+          </div>
+        </div>
+      </section>
+
       <div class="grid-2">
         <!-- Phase 2: Omni-Channel 1-to-N Social Fission + Direct Video Production -->
         <section class="card" style="margin-bottom:0;">
@@ -1772,21 +1816,176 @@
       }
     }
 
+    let cachedGfhGaps = [];
+
+    function renderGfhPanel(gfh) {
+      if (!gfh) return;
+      cachedGfhGaps = Array.isArray(gfh.citation_gaps) ? gfh.citation_gaps : [];
+      const banner = document.getElementById('gfhStatusBanner');
+      const syncInfo = gfh.last_synced_at
+        ? ` · 上次同步 ${new Date(gfh.last_synced_at).toLocaleString()}`
+        : '';
+      const st = gfh.stats || {};
+      const statsStr = gfh.stats
+        ? `（缺口 ${st.gaps_total || 0} 条 · 一手品牌事实 ${st.brand_facts_count || 0} 条 · 指南内链 +${st.guides_added || 0} · AI偏爱目录 +${st.dirs_imported || 0}）`
+        : '';
+      banner.textContent = gfh.configured
+        ? `✅ GFH 桥接已就绪 (${gfh.domain} · 密钥来源: ${gfh.token_source})${syncInfo} ${statsStr}`
+        : `⚪ 当前站点 (${gfh.domain || gfh.site_id}) 未配置 GFH Token（你仍可在左侧自由维护「单站一手事实库」，写文和翻新会自动注入；如需同步 GFH 引用缺口与 7 天复测，展开下方高级选项填入 GFH Token 即可）`;
+
+      document.getElementById('gfhBridgeUrl').value = gfh.bridge_url || 'https://app.globalfacthub.com';
+
+      const fpf = gfh.first_party_facts || {};
+      document.getElementById('gfhManualFacts').value = (fpf.manual_facts || []).join('\n');
+
+      const idx = fpf.ai_citation_index;
+      const idxEl = document.getElementById('gfhIndexSummary');
+      if (idx && idx.leaderboard_summary) {
+        const s = idx.leaderboard_summary;
+        idxEl.innerHTML = `✅ 已同步 <strong>${idx.report_title || 'AI Citation Index'}</strong>：实测 ${s.domains_audited || 0} 个域名 · llms.txt 普及率 ${s.llms_txt_adoption_pct}% · JSON-LD ${s.jsonld_adoption_pct}% · 平均分 ${s.avg_readiness_score}（另含 ${(fpf.brand_facts || []).length} 条品牌事实）`;
+      } else if ((fpf.brand_facts || []).length) {
+        idxEl.textContent = `✅ 已同步 ${fpf.brand_facts.length} 条 GFH 品牌事实`;
+      } else {
+        idxEl.textContent = '尚未同步 GFH 一手基准数据（可在下方手动填写，或点击右上角一键同步）';
+      }
+
+      const tbody = document.getElementById('gfhGapsBody');
+      tbody.innerHTML = cachedGfhGaps.length
+        ? cachedGfhGaps.map((g, i) => `
+          <tr>
+            <td>
+              <span class="badge ${g.priority === 'p0' ? 'badge-err' : 'badge-mock'}">${(g.priority || 'p1').toUpperCase()}</span>
+              <div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">${g.action === 'heal_existing' ? `🩹 翻新现有页${g.organic_rank ? ` (第${g.organic_rank}名)` : ''}` : '✍️ 新建靶向文'}</div>
+            </td>
+            <td style="font-size:0.8rem;">
+              <strong>${g.buyer_question || ''}</strong>
+              <div style="font-size:0.73rem;color:var(--muted);">未引用: ${(g.engines_missed || []).join(', ') || 'AI'} ${g.target_url ? `· <a href="${g.target_url}" target="_blank">目标页</a>` : ''}</div>
+            </td>
+            <td>
+              <button class="btn ${g.action === 'heal_existing' ? 'btn-success' : 'btn-primary'} btn-sm" onclick="dispatchGfhGap(${i}, this)">
+                ${g.action === 'heal_existing' ? '🩹 冲刺翻新' : '✍️ 入队写文'}
+              </button>
+            </td>
+          </tr>`).join('')
+        : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无引用缺口（点击右上角「🔄 一键同步 GFH 上下文」拉取最新数据）</td></tr>`;
+    }
+
+    async function syncGfhContext() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const btn = document.getElementById('btnSyncGfh');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在同步 GFH...';
+      try {
+        const res = await api(`/api/autonomous/gfh/sync/${encodeURIComponent(siteId)}`, { method: 'POST' });
+        const st = res.stats || {};
+        showToast(`🌐 GFH 同步完成！引用缺口 ${st.gaps_total || 0} 条 · 一手事实 ${st.brand_facts_count || 0} 条 · 指南内链 +${st.guides_added || 0} · AI偏爱目录 +${st.dirs_imported || 0}`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('GFH 同步失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 一键同步 GFH 上下文';
+      }
+    }
+
+    async function saveSiteFacts() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const manualFacts = document.getElementById('gfhManualFacts').value;
+      const gfhBridgeUrl = document.getElementById('gfhBridgeUrl').value.trim();
+      const gfhBridgeToken = document.getElementById('gfhBridgeToken').value.trim();
+      try {
+        await api(`/api/autonomous/gfh/facts/${encodeURIComponent(siteId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            manual_facts: manualFacts,
+            gfh_bridge_url: gfhBridgeUrl,
+            ...(gfhBridgeToken ? { gfh_bridge_token: gfhBridgeToken } : {}),
+          }),
+        });
+        document.getElementById('gfhBridgeToken').value = '';
+        showToast(`💾 站点 "${siteId}" 的一手事实库与桥接配置已保存！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('保存失败: ' + err.message, true);
+      }
+    }
+
+    async function dispatchGfhGap(index, btnEl) {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      const g = cachedGfhGaps[index];
+      if (!siteId || !g) return;
+      btnEl.disabled = true;
+      const origText = btnEl.textContent;
+      btnEl.textContent = g.action === 'heal_existing' ? '⏳ 翻新中...' : '⏳ 入队中...';
+      try {
+        const res = await api('/api/autonomous/gfh/dispatch-gap', {
+          method: 'POST',
+          body: JSON.stringify({
+            site_id: siteId,
+            action: g.action,
+            buyer_question: g.buyer_question,
+            target_url: g.target_url || '',
+            cited_competitor_urls: g.cited_competitor_urls || [],
+          }),
+        });
+        if (res.dispatched === 'heal_existing') {
+          showToast(`🩹 已按 2026 AI 概览标准翻新 #${res.article_id} 并预约 7 天复测！${res.summary || ''}`);
+        } else {
+          showToast(`✍️ 已将买家提问「${res.keyword}」入队写文 (#${res.article_id})，发布后将自动回调 GFH 预约 7 天复测！`);
+        }
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('派单执行失败: ' + err.message, true);
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    }
+
+    async function loadGfhRetests() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const box = document.getElementById('gfhRetestsBox');
+      box.textContent = '⏳ 正在查询 7 天 AI 引用复测队列...';
+      try {
+        const res = await api(`/api/autonomous/gfh/retests/${encodeURIComponent(siteId)}`);
+        if (!res.configured) {
+          box.textContent = '⚪ 未配置 GFH Token，无法查询复测队列';
+          return;
+        }
+        const items = res.retests || [];
+        if (!items.length) {
+          box.textContent = '📅 当前暂无待执行的 7 天 AI 引用复测任务（新发文或自愈翻新完成后会自动预约）';
+          return;
+        }
+        box.innerHTML = `<strong>📅 已预约 7 天复测（${items.length} 条）：</strong>` + items.slice(0, 6).map(r =>
+          `<div style="margin-top:4px;">• <a href="${r.published_url || '#'}" target="_blank">${r.slug || r.published_url}</a> (${r.action_type || 'retest'}) → 复测时间: <code>${r.retest_due_at ? new Date(r.retest_due_at).toLocaleDateString() : '-'}</code> [${r.retest_status || 'scheduled'}]</div>`
+        ).join('');
+      } catch (err) {
+        box.textContent = '⚠️ 查询复测队列失败: ' + err.message;
+      }
+    }
+
     async function loadAutonomousAll() {
       const siteId = document.getElementById('autoSiteSelect').value;
       if (!siteId) return;
       document.getElementById('credSiteLabel').textContent = siteId;
       try {
-        const [ov, polRes, gscCfg, siteCredRes, fis, leads, logs, arts] = await Promise.all([
+        const [ov, polRes, gscCfg, siteCredRes, gfhStatus, fis, leads, logs, arts] = await Promise.all([
           api('/api/autonomous/overview'),
           api(`/api/autonomous/policy/${encodeURIComponent(siteId)}`),
           api('/api/autonomous/gsc/config'),
           api(`/api/autonomous/credentials/${encodeURIComponent(siteId)}`),
+          api(`/api/autonomous/gfh/status/${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/fissions?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/leads?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/autonomous/heal-logs?site_id=${encodeURIComponent(siteId)}`),
           api(`/api/articles?site_id=${encodeURIComponent(siteId)}&state=published&limit=30`),
         ]);
+
+        renderGfhPanel(gfhStatus);
 
         document.getElementById('gscBotEmail').value = gscCfg.client_email || '';
         document.getElementById('gscStatusBanner').textContent = gscCfg.configured

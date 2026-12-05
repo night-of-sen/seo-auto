@@ -12,6 +12,14 @@ import { mergeSitePolicy, getPlatformCredentialStatus } from '../autonomous/poli
 import { autoSyndicateArticle } from '../backlinks/syndicator.js';
 import { pingBacklinkUrls } from '../backlinks/indexer.js';
 import { getAvailableMediaProviders, generateAiVideo } from '../media/generator.js';
+import {
+  resolveGfhBridgeConfig,
+  getSiteFirstPartyFacts,
+  saveSiteFirstPartyFacts,
+  getCachedGfhSnapshot,
+  syncGfhContextForSite,
+  fetchGfhRetests,
+} from '../autonomous/gfhBridge.js';
 
 function extractVisualPromptFromScript(scriptText, fallbackTitle = '') {
   const visuals = [...String(scriptText || '').matchAll(/Visual:\s*([^\]]+)\]/gi)].map((m) => m[1].trim());
@@ -524,6 +532,169 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
       });
     } catch (err) {
       res.status(400).json({ error: err.message });
+    }
+  });
+
+  // --- Global Fact Hub (globalfacthub.com) Bidirectional Bridge & First-Party Facts ---
+  router.get('/gfh/status/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const bridge = resolveGfhBridgeConfig({ store, site });
+      const facts = getSiteFirstPartyFacts({ store, siteId: site.id });
+      const snapshot = getCachedGfhSnapshot({ store, siteId: site.id });
+      res.json({
+        site_id: site.id,
+        domain: bridge.domain,
+        bridge_url: bridge.baseUrl,
+        configured: bridge.configured,
+        token_source: bridge.tokenSource,
+        first_party_facts: facts,
+        citation_gaps: snapshot.citation_gaps || [],
+        last_synced_at: snapshot.last_synced_at || null,
+        stats: snapshot.stats || null,
+      });
+    } catch (err) {
+      res.status(404).json({ error: err.message });
+    }
+  });
+
+  router.post('/gfh/sync/:siteId', async (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const days = Number(req.body?.days || 30);
+      const limit = Number(req.body?.limit || 20);
+      const result = await syncGfhContextForSite({ store, site, days, limit });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.detail || err.message });
+    }
+  });
+
+  router.put('/gfh/facts/:siteId', (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const body = req.body || {};
+
+      // Save optional per-site GFH bridge URL/token into site_credentials
+      if (body.gfh_bridge_url !== undefined || body.gfh_bridge_token !== undefined) {
+        const sc = store.getSiteCredentials(site.id);
+        const nextCreds = { ...sc };
+        if (body.gfh_bridge_url !== undefined) {
+          nextCreds.gfh_bridge_url = String(body.gfh_bridge_url || '').trim();
+        }
+        if (typeof body.gfh_bridge_token === 'string' && body.gfh_bridge_token.trim() !== '') {
+          nextCreds.gfh_bridge_token = body.gfh_bridge_token.trim();
+        } else if (body.gfh_bridge_token === '__CLEAR__') {
+          delete nextCreds.gfh_bridge_token;
+        }
+        store.upsertSiteCredentials(site.id, nextCreds);
+      }
+
+      // Parse newline-separated or array manual first-party facts
+      let manualFacts = body.manual_facts;
+      if (typeof manualFacts === 'string') {
+        manualFacts = manualFacts
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      const saved = saveSiteFirstPartyFacts({
+        store,
+        siteId: site.id,
+        patch: Array.isArray(manualFacts) ? { manual_facts: manualFacts } : {},
+      });
+      const bridge = resolveGfhBridgeConfig({ store, site });
+      res.json({
+        saved: true,
+        site_id: site.id,
+        configured: bridge.configured,
+        token_source: bridge.tokenSource,
+        first_party_facts: saved,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.post('/gfh/dispatch-gap', async (req, res) => {
+    try {
+      const {
+        site_id,
+        action = 'create_article',
+        buyer_question = '',
+        target_url = '',
+        cited_competitor_urls = [],
+        immediate_publish = false,
+      } = req.body || {};
+      if (!site_id || !buyer_question) {
+        return res.status(400).json({ error: 'site_id and buyer_question are required' });
+      }
+      const site = getSiteConfig(site_id);
+
+      // If heal_existing, locate matching published article by URL or slug and run targeted 2026 AI Overview heal
+      if (action === 'heal_existing' && target_url) {
+        const normTarget = String(target_url).replace(/\/+$/, '').toLowerCase();
+        const targetSlug = normTarget.split('/').pop() || '';
+        const published = store.listArticles({ siteId: site.id, state: 'published', limit: 200 });
+        const matched = published.find((a) => {
+          const u = String(a.published_url || '').replace(/\/+$/, '').toLowerCase();
+          return u === normTarget || (targetSlug && u.endsWith(`/${targetSlug}`));
+        });
+
+        if (matched) {
+          const healRes = await healSingleArticle({
+            store,
+            site,
+            articleId: matched.id,
+            buyerQuestion: buyer_question,
+            citedCompetitorUrls: Array.isArray(cited_competitor_urls) ? cited_competitor_urls : [],
+          });
+          return res.json({
+            dispatched: 'heal_existing',
+            article_id: matched.id,
+            summary: healRes.summary,
+            url: healRes.url,
+            gfh_retest: healRes.gfh_retest,
+          });
+        }
+      }
+
+      // Otherwise enqueue targeted buyer_question article into scrapeQueue
+      if (!scrapeQueue) return res.status(503).json({ error: 'scrapeQueue is not available' });
+      const cleanKw = String(buyer_question).trim().slice(0, 120);
+      const { created, article } = store.upsertKeyword({
+        siteId: site.id,
+        keyword: cleanKw,
+        intent: 'commercial',
+        publishStatus: site.publish?.default_status || 'publish',
+      });
+      if (created) {
+        await scrapeQueue.add(
+          'scrape-keyword',
+          { articleId: article.id, immediatePublish: Boolean(immediate_publish) },
+          { jobId: `scrape-${article.id}` }
+        );
+      }
+      res.status(202).json({
+        dispatched: 'create_article',
+        created,
+        article_id: article.id,
+        keyword: article.keyword,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.detail || err.message });
+    }
+  });
+
+  router.get('/gfh/retests/:siteId', async (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const status = String(req.query.status || 'scheduled');
+      const limit = Number(req.query.limit || 50);
+      const result = await fetchGfhRetests({ store, site, status, limit });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.response?.data?.detail || err.message });
     }
   });
 

@@ -5,6 +5,7 @@ import { QUEUE_NAMES } from '../queues/index.js';
 import { generateSeoArticle } from '../ai/client.js';
 import { renderArticleHtml } from '../templates/renderer.js';
 import { sendFailureAlert } from '../notify/notifier.js';
+import { getSiteFirstPartyFacts, formatFirstPartyFactsForPrompt } from '../autonomous/gfhBridge.js';
 
 export function startGenerateWorker({ connection, store, publishQueue }) {
   const worker = new Worker(
@@ -19,6 +20,9 @@ export function startGenerateWorker({ connection, store, publishQueue }) {
       const site = getSiteConfig(row.site_id);
       const serpData = row.serp_json ? JSON.parse(row.serp_json) : {};
       const internalLinks = store.getRecentPublishedLinks(row.site_id, 8);
+      const firstPartyFactsText = formatFirstPartyFactsForPrompt(
+        getSiteFirstPartyFacts({ store, siteId: row.site_id })
+      );
 
       store.updateState(articleId, 'generating', { error_message: null });
       logger.info('Generating SEO article', {
@@ -26,6 +30,7 @@ export function startGenerateWorker({ connection, store, publishQueue }) {
         siteId: row.site_id,
         keyword: row.keyword,
         styleProfile: site.style_profile,
+        hasFirstPartyFacts: Boolean(firstPartyFactsText),
       });
 
       const { article, tokensUsed } = await generateSeoArticle({
@@ -34,6 +39,7 @@ export function startGenerateWorker({ connection, store, publishQueue }) {
         intent: row.intent,
         serpData,
         internalLinks,
+        firstPartyFactsText,
       });
 
       const renderedHtml = renderArticleHtml({ article, site });

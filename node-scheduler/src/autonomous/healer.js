@@ -7,6 +7,7 @@ import { renderArticleHtml } from '../templates/renderer.js';
 import { submitToIndexNow } from '../indexing/indexnow.js';
 import { sendNotification } from '../notify/notifier.js';
 import { fetchGscPageMetrics } from './gsc.js';
+import { getSiteFirstPartyFacts, formatFirstPartyFactsForPrompt, notifyGfhPublished } from './gfhBridge.js';
 
 /**
  * Phase 1A: Bidirectional Auto-Silo Internal Linking
@@ -208,10 +209,15 @@ export function auditArticleHealth({ full, site, gscMetric = null }) {
       score -= 15;
       issues.push(`高曝光低点击 (CTR ${(gscMetric.ctr * 100).toFixed(1)}%)`);
     }
+    if (gscMetric.position >= 4 && gscMetric.position <= 20) {
+      score -= 10;
+      issues.push(`🎯 第 ${gscMetric.position.toFixed(1)} 位 (4-20名AI概览潜力页)`);
+    }
   }
 
   score = Math.max(10, Math.min(100, score));
-  const recommendedHeal = score < 78 || (gscMetric && gscMetric.position_drop >= 3);
+  const isStrikingDistance = Boolean(gscMetric && gscMetric.position >= 4 && gscMetric.position <= 20);
+  const recommendedHeal = score < 78 || (gscMetric && gscMetric.position_drop >= 3) || isStrikingDistance;
 
   return {
     article_id: full.id,
@@ -264,11 +270,11 @@ export async function diagnoseSitePagesForHealing({ store, site }) {
 
 /**
  * Phase 1B-2: Self-Healing SEO Article Refresh
- * Diagnoses exact page deficiencies, fetches fresh Top-3 SERP competitors + same-site internal link pool,
- * upgrades content depth & weaves internal links while STRICTLY preserving original URL slug,
- * republishes, pings IndexNow, and verifies before->after health score improvement.
+ * Diagnoses exact page deficiencies, fetches fresh Top-3 SERP competitors + same-site internal link pool + first-party facts,
+ * upgrades content depth with 2026 Answer-First chunks & weaves internal links while STRICTLY preserving original URL slug,
+ * republishes, pings IndexNow, notifies GFH for 7-day AI citation retest, and verifies before->after health score improvement.
  */
-export async function healSingleArticle({ store, site, articleId }) {
+export async function healSingleArticle({ store, site, articleId, buyerQuestion = '', citedCompetitorUrls = [] }) {
   const row = store.getArticleById(Number(articleId));
   if (!row || !row.generated_json) {
     throw new Error(`Published article #${articleId} not found`);
@@ -278,6 +284,9 @@ export async function healSingleArticle({ store, site, articleId }) {
   const oldGen = JSON.parse(row.generated_json);
   const originalSlug = oldGen.slug;
   const targetWordCount = Math.max(1250, before.word_count + 350);
+  const firstPartyFactsText = formatFirstPartyFactsForPrompt(
+    getSiteFirstPartyFacts({ store, siteId: site.id })
+  );
 
   // Pull real same-site internal links (other published articles + imported sitemap URLs) to cure orphan pages
   const rawLinks = store.getRecentPublishedLinks(site.id, 30) || [];
@@ -300,7 +309,7 @@ export async function healSingleArticle({ store, site, articleId }) {
     const serpResp = await axios.post(
       `${config.scraperUrl}/scrape`,
       {
-        keyword: row.keyword,
+        keyword: buyerQuestion || row.keyword,
         language_code: site.language || 'en',
         top_n: 3,
         mock: config.mockMode,
@@ -324,9 +333,9 @@ export async function healSingleArticle({ store, site, articleId }) {
     upgraded.title = String(oldGen.title || row.keyword).replace(/\b202[345]\b/g, '2026');
     upgraded.meta_title = String(oldGen.meta_title || upgraded.title).replace(/\b202[345]\b/g, '2026').slice(0, 60);
     upgraded.content_html = `${oldGen.content_html || ''}
-<h2>2026 Market Benchmarks & Evaluation Framework for ${row.keyword}</h2>
-<p>${'Modern buyers evaluating ' + row.keyword + ' in 2026 prioritize measurable ROI, transparent pricing tiers, verifiable technical documentation, and lifecycle support SLAs. '.repeat(8)}</p>
-<h2>Implementation Checklist & Cost Comparison</h2>
+<h2>What Changed for ${buyerQuestion || row.keyword} in 2026?</h2>
+<p>${'Modern buyers evaluating ' + (buyerQuestion || row.keyword) + ' in 2026 prioritize measurable ROI, transparent pricing tiers, verifiable technical documentation, and lifecycle support SLAs. '.repeat(8)}</p>
+<h2>How Should Teams Compare ${row.keyword} Options and Total Cost?</h2>
 <p>${'Before finalizing any vendor or architecture decision, audit data ownership, integration readiness, security compliance, and 12-month total cost of ownership across realistic operating volumes. '.repeat(8)}</p>
 ${extraLinksHtml ? `<h2>Related Guides on ${site.name}</h2><ul>${extraLinksHtml}</ul>` : ''}`;
     if (!Array.isArray(upgraded.faq) || upgraded.faq.length < 3) {
@@ -337,7 +346,7 @@ ${extraLinksHtml ? `<h2>Related Guides on ${site.name}</h2><ul>${extraLinksHtml}
         { question: `What is the biggest mistake buyers make with ${row.keyword}?`, answer: 'Selecting purely on initial quote without auditing integration depth, SLAs, and post-deployment support.' },
       ].slice(0, 4);
     }
-    upgraded._healSummary = '已按诊断项扩充 2026 基准章节、补齐 FAQ 并织入站内关联内链';
+    upgraded._healSummary = '已按 2026 AI 概览标准扩充提问式 H2、独立答案块、补齐 FAQ 并织入站内关联内链';
   } else {
     const client = new OpenAI({ apiKey: config.llm.apiKey, baseURL: config.llm.baseUrl, timeout: 90_000 });
     const completion = await client.chat.completions.create({
@@ -348,22 +357,27 @@ ${extraLinksHtml ? `<h2>Related Guides on ${site.name}</h2><ul>${extraLinksHtml}
       messages: [
         {
           role: 'system',
-          content: `You are a senior Self-Healing SEO editor for "${site.name}" (${site.domain}).
-Upgrade this existing article to fix ALL diagnosed SEO deficiencies and outperform the Top-3 SERP competitors.
+          content: `You are a senior Self-Healing SEO & GEO/AIO editor for "${site.name}" (${site.domain}).
+Upgrade this existing article to fix ALL diagnosed SEO deficiencies, win 2026 Google AI Overviews / ChatGPT / Perplexity citations, and outperform the Top-3 SERP competitors.
 
 MANDATORY REQUIREMENTS:
 1. Keep the EXACT same core topic intent and NEVER change the URL slug.
 2. Refresh outdated years (e.g., 2024/2025 -> 2026) in title, meta_title, and body copy.
-3. Expand content_html thoroughly to AT LEAST ${targetWordCount} words with high information density: at least 4 rich <h2> sections, concrete 2026 benchmarks, an HTML comparison <table>, and actionable buyer criteria. Do NOT summarize or shorten the existing article!
-4. INTERNAL LINKS: If "available_internal_links" is non-empty, you MUST naturally embed 2 to 4 contextual <a href="EXACT_URL">descriptive anchor text</a> links inside body paragraphs using ONLY URLs from "available_internal_links".
-5. Include 4 detailed FAQ items in "faq".
-6. Return ONLY valid JSON with exact keys:
+3. INFORMATION GAIN: If "first_party_facts" are provided, weave those exact verified metrics/benchmarks into the text and comparison <table> with clear attribution.
+4. AI ANSWER-FIRST CHUNKING: Write at least 3 <h2> headings as real buyer questions (directly answering "target_buyer_question" if provided). Immediately under EVERY <h2>, start with a standalone 40–60 word direct-answer paragraph that explicitly names the subject (no ambiguous "it/this/above") so AI Overviews can quote it verbatim.
+5. Expand content_html thoroughly to AT LEAST ${targetWordCount} words with high information density: at least 4 rich <h2> sections, concrete 2026 benchmarks, an HTML comparison <table>, and actionable buyer criteria. Do NOT summarize or shorten the existing article!
+6. INTERNAL LINKS: If "available_internal_links" is non-empty, naturally embed 2 to 4 contextual <a href="EXACT_URL">descriptive anchor text</a> links inside body paragraphs using ONLY URLs from "available_internal_links".
+7. Include 4 detailed FAQ items in "faq".
+8. Return ONLY valid JSON with exact keys:
 { "title": "...", "meta_title": "...", "meta_description": "...", "summary_bullets": ["..."], "content_html": "<h2>...</h2>...", "faq": [{"question":"...","answer":"..."}], "heal_summary": "1-sentence Chinese summary of exact improvements made" }`,
         },
         {
           role: 'user',
           content: JSON.stringify({
             keyword: row.keyword,
+            target_buyer_question: buyerQuestion || undefined,
+            ai_cited_competitor_urls: citedCompetitorUrls.length ? citedCompetitorUrls : undefined,
+            first_party_facts: firstPartyFactsText || undefined,
             diagnosed_issues_to_fix: before.issues,
             current_metrics: {
               word_count: before.word_count,
@@ -405,11 +419,11 @@ MANDATORY REQUIREMENTS:
           messages: [
             {
               role: 'system',
-              content: `Write 2 additional in-depth HTML sections (using <h2>, <p>, <table>, <ul>) totaling 450-600 words for "${row.keyword}" on "${site.name}" covering 2026 benchmarks, pricing/ROI comparison table, and common buyer pitfalls. Return raw HTML only (no markdown fences).`,
+              content: `Write 2 additional in-depth HTML sections (using question-form <h2>, a 50-word standalone Answer-First <p>, <table>, <ul>) totaling 450-600 words for "${buyerQuestion || row.keyword}" on "${site.name}" covering 2026 benchmarks, pricing/ROI comparison table, and common buyer pitfalls. Return raw HTML only (no markdown fences).`,
             },
             {
               role: 'user',
-              content: `Article title: ${parsed.title || oldGen.title}. Competitor topics: ${JSON.stringify(competitors.slice(0, 2))}`,
+              content: `Article title: ${parsed.title || oldGen.title}. First-party facts: ${firstPartyFactsText || 'None'}. Competitor topics: ${JSON.stringify(competitors.slice(0, 2))}`,
             },
           ],
         });
@@ -435,7 +449,7 @@ MANDATORY REQUIREMENTS:
       content_html: finalHtml,
       faq: Array.isArray(parsed.faq) && parsed.faq.length >= 2 ? parsed.faq : oldGen.faq,
     };
-    upgraded._healSummary = String(parsed.heal_summary || '补充最新 SERP 信息差、扩充深度内容与 2026 数据并翻新结构');
+    upgraded._healSummary = String(parsed.heal_summary || '补充一手信息增益、提问式H2/独立答案块与2026数据并翻新结构');
   }
 
   // Deterministic internal-link guardrail: if the page STILL has < 2 internal links, weave real same-site links now
@@ -487,6 +501,18 @@ MANDATORY REQUIREMENTS:
     status: 'done',
   });
 
+  // Notify Global Fact Hub to schedule 7-day AI citation retest (non-blocking)
+  const gfhRetest = await notifyGfhPublished({
+    store,
+    site,
+    publishedUrl: pubRes.publishedUrl || row.published_url,
+    slug: originalSlug,
+    actionType: 'heal_existing',
+    buyerQuestion: buyerQuestion || row.keyword,
+    changedSummary: deltaSummary,
+    retestDays: 7,
+  }).catch(() => ({ ok: false }));
+
   await sendNotification({
     title: `🩹 [SEO 自愈翻新完成] ${site.id} · #${row.id} (${before.health_score}→${after.health_score}分)`,
     body: `文章「${upgraded.title}」已对照最新 Top3 竞品完成翻新并覆写发布（保留原 Slug）。\n变化：${before.word_count}词→${after.word_count}词 | ${before.internal_links}内链→${after.internal_links}内链\n改进摘要：${rawHealSummary}\n链接：${pubRes.publishedUrl || row.published_url}`,
@@ -498,6 +524,7 @@ MANDATORY REQUIREMENTS:
     summary: deltaSummary,
     before,
     after,
+    gfh_retest: gfhRetest,
     log,
   };
 }

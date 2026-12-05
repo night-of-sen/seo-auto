@@ -7,21 +7,56 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function buildFaqJsonLd(faq = []) {
-  if (!faq.length) return '';
-  const schema = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faq.map((item) => ({
-      '@type': 'Question',
-      name: item.question,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.answer,
-      },
-    })),
-  };
-  return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`;
+function isGlobalFactHubSite(site = {}) {
+  return String(site.domain || '').toLowerCase().includes('globalfacthub.com');
+}
+
+function buildStructuredJsonLd({ article = {}, site = {} }) {
+  const faq = Array.isArray(article.faq) ? article.faq : [];
+  const faqEntity = faq.length
+    ? {
+        '@type': 'FAQPage',
+        mainEntity: faq.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.answer,
+          },
+        })),
+      }
+    : null;
+
+  // globalfacthub.com /guides/ pages already inject Article + Organization + BreadcrumbList @graph natively;
+  // emit only complementary FAQPage to avoid duplicate Schema declarations.
+  if (isGlobalFactHubSite(site)) {
+    if (!faqEntity) return '';
+    return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...faqEntity })}</script>`;
+  }
+
+  const domain = String(site.domain || '').replace(/\/+$/, '');
+  const nowIso = new Date().toISOString();
+  const orgId = domain ? `${domain}/#organization` : '#organization';
+  const graph = [
+    {
+      '@type': 'Organization',
+      '@id': orgId,
+      name: site.name || site.id || 'Publisher',
+      ...(domain ? { url: domain } : {}),
+    },
+    {
+      '@type': 'Article',
+      headline: article.title || article.meta_title || '',
+      description: article.meta_description || '',
+      datePublished: nowIso,
+      dateModified: nowIso,
+      author: { '@id': orgId },
+      publisher: { '@id': orgId },
+    },
+  ];
+  if (faqEntity) graph.push(faqEntity);
+
+  return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>`;
 }
 
 function renderSaasDense({ article, site }) {
@@ -39,9 +74,10 @@ function renderSaasDense({ article, site }) {
     )
     .join('');
 
+  const noSnippetAttr = site.protect_cta_nosnippet ? ' data-nosnippet' : '';
   const cta = site.cta
     ? `
-  <aside class="my-8 rounded-xl border border-indigo-200 bg-indigo-50/70 p-6">
+  <aside${noSnippetAttr} class="my-8 rounded-xl border border-indigo-200 bg-indigo-50/70 p-6">
     <h3 class="text-lg font-bold text-slate-900">${escapeHtml(site.cta.heading)}</h3>
     <p class="mt-2 text-sm text-slate-700">${escapeHtml(site.cta.description)}</p>
     <a href="${escapeHtml(site.cta.button_url)}" class="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">${escapeHtml(site.cta.button_text)}</a>
@@ -60,7 +96,7 @@ function renderSaasDense({ article, site }) {
     <h2 class="text-xl font-bold text-slate-900 mb-3">Frequently Asked Questions</h2>
     <div class="divide-y divide-slate-200">${faqHtml}</div>
   </section>
-  ${buildFaqJsonLd(article.faq)}
+  ${buildStructuredJsonLd({ article, site })}
 </div>`.trim();
 }
 
@@ -79,9 +115,10 @@ function renderB2bIndustrial({ article, site }) {
     )
     .join('');
 
+  const noSnippetAttr = site.protect_cta_nosnippet ? ' data-nosnippet' : '';
   const cta = site.cta
     ? `
-  <div class="b2b-inquiry-box" style="margin:32px 0;padding:24px;background:#0f172a;color:#f8fafc;border-left:5px solid #f59e0b;border-radius:6px;">
+  <div${noSnippetAttr} class="b2b-inquiry-box" style="margin:32px 0;padding:24px;background:#0f172a;color:#f8fafc;border-left:5px solid #f59e0b;border-radius:6px;">
     <h3 style="margin:0 0 8px;color:#ffffff;font-size:1.25rem;">${escapeHtml(site.cta.heading)}</h3>
     <p style="margin:0 0 16px;color:#cbd5e1;line-height:1.6;">${escapeHtml(site.cta.description)}</p>
     <a href="${escapeHtml(site.cta.button_url)}" style="display:inline-block;padding:10px 20px;background:#f59e0b;color:#111827;font-weight:700;text-decoration:none;border-radius:4px;">${escapeHtml(site.cta.button_text)}</a>
@@ -100,7 +137,7 @@ function renderB2bIndustrial({ article, site }) {
     <h2>Frequently Asked Questions</h2>
     ${faqHtml}
   </section>
-  ${buildFaqJsonLd(article.faq)}
+  ${buildStructuredJsonLd({ article, site })}
 </div>`.trim();
 }
 
@@ -126,9 +163,10 @@ function renderWpTheme({ article, site }) {
     )
     .join('\n');
 
+  const noSnippetAttr = site.protect_cta_nosnippet ? ' data-nosnippet' : '';
   const cta = site.cta
     ? `
-<blockquote style="margin:28px 0;">
+<blockquote${noSnippetAttr} style="margin:28px 0;">
   <h3>${escapeHtml(site.cta.heading)}</h3>
   <p>${escapeHtml(site.cta.description)}</p>
   <p><a class="elementor-button button wp-element-button" href="${escapeHtml(site.cta.button_url)}">${escapeHtml(site.cta.button_text)}</a></p>
@@ -145,7 +183,7 @@ function renderWpTheme({ article, site }) {
   ${cta}
   <h2>Frequently Asked Questions</h2>
   ${faqHtml}
-  ${buildFaqJsonLd(article.faq)}
+  ${buildStructuredJsonLd({ article, site })}
 </div>`.trim();
 }
 
