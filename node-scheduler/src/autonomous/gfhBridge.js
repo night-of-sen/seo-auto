@@ -1,6 +1,44 @@
 import axios from 'axios';
+import OpenAI from 'openai';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
+
+export const FACT_CATEGORIES = [
+  { key: 'brand_entity', label: '🏢 品牌与实体身份', hint: '品牌全称、定位、所在地、服务对象与官方域名' },
+  { key: 'specs_products', label: '⚙️ 产品/服务与核心参数', hint: '核心产品线、技术规格、支持平台/语言、材质标准' },
+  { key: 'pricing_delivery', label: '💰 价格区间、交期与 SLA', hint: '套餐价/FOB 区间、免费试用、起订量、交付周期与质保' },
+  { key: 'proof_authority', label: '🏆 资质认证、数据与背书', hint: 'ISO/CE/SOC2 认证、实测数据、客户规模、行业基准' },
+  { key: 'differentiators', label: '✨ 核心差异化与独特优势', hint: '独家技术/方法论、相比竞品的明确差异点' },
+  { key: 'qa_evidence', label: '💬 高频买家问答与标准口径', hint: '常见采购/使用疑问的官方权威回答' },
+];
+
+export function emptyStructuredFacts() {
+  return {
+    brand_entity: [],
+    specs_products: [],
+    pricing_delivery: [],
+    proof_authority: [],
+    differentiators: [],
+    qa_evidence: [],
+  };
+}
+
+export function normalizeStructuredFacts(input = {}) {
+  const out = emptyStructuredFacts();
+  for (const cat of FACT_CATEGORIES) {
+    const raw = input?.[cat.key];
+    if (Array.isArray(raw)) {
+      out[cat.key] = raw.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 12);
+    } else if (typeof raw === 'string') {
+      out[cat.key] = raw
+        .split('\n')
+        .map((s) => s.replace(/^[-•*]\s*/, '').trim())
+        .filter(Boolean)
+        .slice(0, 12);
+    }
+  }
+  return out;
+}
 
 function extractCleanDomain(siteDomain = '') {
   return String(siteDomain || '')
@@ -13,7 +51,7 @@ function extractCleanDomain(siteDomain = '') {
 
 /**
  * Resolve GFH Bridge URL & Bearer token for a given site.
- * Zero-friction: for globalfacthub.com it automatically reuses site.publish.webhook_secret (SEO_INGEST_TOKEN).
+ * Zero-friction: for globalfacthub.com it automatically reuses site.publish.bearer_token (SEO_INGEST_TOKEN).
  * For client sites tracked in GFH, users can optionally set per-site gfh_bridge_token or global GFH_BRIDGE_TOKEN.
  */
 export function resolveGfhBridgeConfig({ store = null, site = null } = {}) {
@@ -56,13 +94,22 @@ export function resolveGfhBridgeConfig({ store = null, site = null } = {}) {
 
 export function getSiteFirstPartyFacts({ store, siteId }) {
   if (!store || !siteId) {
-    return { manual_facts: [], brand_facts: [], ai_citation_index: null, updated_at: null };
+    return {
+      structured_facts: emptyStructuredFacts(),
+      manual_facts: [],
+      brand_facts: [],
+      ai_citation_index: null,
+      extracted_pages: [],
+      updated_at: null,
+    };
   }
   const saved = store.getSystemSetting(`site_facts:${siteId}`) || {};
   return {
+    structured_facts: normalizeStructuredFacts(saved.structured_facts || {}),
     manual_facts: Array.isArray(saved.manual_facts) ? saved.manual_facts : [],
     brand_facts: Array.isArray(saved.brand_facts) ? saved.brand_facts : [],
     ai_citation_index: saved.ai_citation_index || null,
+    extracted_pages: Array.isArray(saved.extracted_pages) ? saved.extracted_pages : [],
     updated_at: saved.updated_at || null,
   };
 }
@@ -72,6 +119,9 @@ export function saveSiteFirstPartyFacts({ store, siteId, patch = {} }) {
   const next = {
     ...cur,
     ...patch,
+    structured_facts: patch.structured_facts
+      ? normalizeStructuredFacts(patch.structured_facts)
+      : cur.structured_facts,
     updated_at: new Date().toISOString(),
   };
   store.upsertSystemSetting(`site_facts:${siteId}`, next);
@@ -88,14 +138,22 @@ export function getCachedGfhSnapshot({ store, siteId }) {
 }
 
 /**
- * Format first-party facts (manual + GFH synced + AI Citation Index) into a concise prompt block
- * so every generated or healed article contains verifiable Information Gain.
+ * Format first-party facts (6 structured categories + legacy manual + GFH synced + AI Citation Index)
+ * into a concise prompt block strictly scoped to ONE site.
  */
 export function formatFirstPartyFactsForPrompt(factsObj = {}) {
   const lines = [];
 
+  const sf = normalizeStructuredFacts(factsObj.structured_facts || {});
+  for (const cat of FACT_CATEGORIES) {
+    const items = sf[cat.key] || [];
+    for (const item of items.slice(0, 6)) {
+      lines.push(`- [${cat.key}] ${item}`);
+    }
+  }
+
   const manual = Array.isArray(factsObj.manual_facts) ? factsObj.manual_facts : [];
-  for (const item of manual.slice(0, 12)) {
+  for (const item of manual.slice(0, 8)) {
     const text = String(item || '').trim();
     if (text) lines.push(`- [First-Party Fact] ${text}`);
   }
@@ -123,6 +181,148 @@ export function formatFirstPartyFactsForPrompt(factsObj = {}) {
   }
 
   return lines.join('\n');
+}
+
+function htmlToCleanText(html = '', maxChars = 3500) {
+  return String(html || '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxChars);
+}
+
+/**
+ * Automatically crawl a site's own live pages (homepage, /llms.txt, /about, /pricing, /products, /faq, /contact)
+ * and extract verifiable, 6-category AI-Search First-Party Facts strictly isolated to that site.
+ */
+export async function extractSiteFactsFromWebsite({ store, site }) {
+  const baseDomain = String(site?.domain || '').trim().replace(/\/+$/, '');
+  if (!baseDomain || !/^https?:\/\//i.test(baseDomain)) {
+    throw new Error(`站点 "${site?.id}" 缺少有效的 http/https 域名`);
+  }
+
+  const candidatePaths = ['', '/llms.txt', '/about', '/about-us', '/pricing', '/products', '/services', '/faq', '/contact'];
+  const fetchedPages = [];
+
+  if (!config.mockMode) {
+    const results = await Promise.allSettled(
+      candidatePaths.map(async (p) => {
+        const url = `${baseDomain}${p}`;
+        const resp = await axios.get(url, {
+          timeout: 7_000,
+          maxRedirects: 3,
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SEOAutoFactBot/1.0)' },
+          validateStatus: (s) => s >= 200 && s < 300,
+        });
+        const body = typeof resp.data === 'string' ? resp.data : JSON.stringify(resp.data || '');
+        const clean = p === '/llms.txt' ? body.slice(0, 4000) : htmlToCleanText(body, 2800);
+        if (clean.length < 80) return null;
+        return { url, path: p || '/', text: clean };
+      })
+    );
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value) fetchedPages.push(r.value);
+    }
+  }
+
+  let extracted = emptyStructuredFacts();
+
+  if (config.mockMode || !config.llm.apiKey) {
+    extracted = {
+      brand_entity: [
+        `${site.name || site.id} (${baseDomain}) operates in the ${site.style_profile || 'web'} category.`,
+      ],
+      specs_products: [
+        `Core focus topics: ${(site.auto_discovery?.seed_keywords || [site.name || site.id]).slice(0, 3).join(', ')}.`,
+      ],
+      pricing_delivery: [
+        'Pricing and delivery timelines depend on scope; buyers can request transparent quotes directly on the official website.',
+      ],
+      proof_authority: [
+        `Official verified domain: ${baseDomain} with structured FAQ and technical documentation.`,
+      ],
+      differentiators: [
+        site.brand_voice || 'Data-driven, transparent technical specifications and practical buyer guidance.',
+      ],
+      qa_evidence: [
+        `Official support and inquiry portal available at ${baseDomain}.`,
+      ],
+    };
+  } else {
+    if (!fetchedPages.length) {
+      throw new Error(`未能抓取到 ${baseDomain} 的公开页面内容，请确认站点可公网访问`);
+    }
+    const client = new OpenAI({ apiKey: config.llm.apiKey, baseURL: config.llm.baseUrl, timeout: 45_000 });
+    const completion = await client.chat.completions.create({
+      model: config.llm.model,
+      temperature: 0.2,
+      max_tokens: 2400,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content: `You are a 2026 AI Search (Google AI Overviews / GEO / AIO) Entity & First-Party Fact Extractor.
+Read the crawled live pages of "${site.name}" (${baseDomain}) and extract ONLY verifiable, concrete first-party facts explicitly present on this website.
+STRICT RULE: NEVER fabricate numbers, certifications, or prices not found in the crawled pages. If a category has no explicit facts on the site, return an empty array [] for that category.
+Write each fact as a crisp, standalone 1-sentence statement (in the site's primary language: ${site.language || 'en'}) that an AI search engine can quote verbatim.
+Return ONLY valid JSON with these exact 6 keys (2–5 concise items per populated category):
+{
+  "brand_entity": ["Brand name, positioning, HQ/location, target audience, official URL"],
+  "specs_products": ["Specific products, services, technical specs, supported platforms/languages"],
+  "pricing_delivery": ["Exact plans/pricing tiers, MOQ, free trial, lead time, SLA/warranty"],
+  "proof_authority": ["Certifications (ISO/CE/SOC2), audited metrics, user counts, verifiable case studies"],
+  "differentiators": ["Unique methodology, proprietary capabilities, concrete advantages over alternatives"],
+  "qa_evidence": ["Common buyer questions and the site's exact official policy/answer"]
+}`,
+        },
+        {
+          role: 'user',
+          content: JSON.stringify({
+            site_id: site.id,
+            site_name: site.name,
+            domain: baseDomain,
+            crawled_pages: fetchedPages.slice(0, 6),
+          }),
+        },
+      ],
+    });
+
+    const raw = (completion.choices?.[0]?.message?.content || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '');
+    extracted = normalizeStructuredFacts(JSON.parse(raw));
+  }
+
+  const saved = saveSiteFirstPartyFacts({
+    store,
+    siteId: site.id,
+    patch: {
+      structured_facts: extracted,
+      extracted_pages: fetchedPages.map((p) => p.url),
+    },
+  });
+
+  const totalFacts = FACT_CATEGORIES.reduce((sum, c) => sum + (saved.structured_facts[c.key]?.length || 0), 0);
+  logger.info('Auto-extracted categorized first-party facts for site', {
+    siteId: site.id,
+    pagesCrawled: fetchedPages.length,
+    totalFacts,
+  });
+
+  return {
+    extracted: true,
+    site_id: site.id,
+    domain: baseDomain,
+    pages_crawled: fetchedPages.map((p) => p.url),
+    total_facts: totalFacts,
+    first_party_facts: saved,
+  };
 }
 
 /**

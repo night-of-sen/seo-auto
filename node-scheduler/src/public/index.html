@@ -985,48 +985,74 @@
         </div>
       </section>
 
-      <!-- Global Fact Hub Bidirectional Bridge + 2026 Information Gain First-Party Facts -->
+      <!-- Card A: Per-Site Isolated 2026 AI Search First-Party Fact Library (6 Categories + Auto-Extract) -->
       <section class="card">
         <h2>
-          <span>🌐 Global Fact Hub 双向桥接 &amp; 2026 一手事实库（Information Gain）</span>
+          <span>📊 本站专属 2026 AI 搜索「一手事实库」（当前隔离站点：<code id="factsSiteBadge">-</code>）</span>
           <div class="inline">
-            <button id="btnSyncGfh" class="btn btn-primary btn-sm" onclick="syncGfhContext()">🔄 一键同步 GFH 上下文</button>
+            <button id="btnExtractFacts" class="btn btn-primary btn-sm" onclick="extractSiteFacts()">🔍 自动检索本站内容提取 6 类事实</button>
+            <button id="btnSaveFacts" class="btn btn-success btn-sm" onclick="saveSiteFacts()">💾 保存本站修改</button>
+          </div>
+        </h2>
+        <div id="factsIsolationBanner" class="hint" style="margin-bottom:10px;">
+          🔒 <strong>严格单站隔离</strong>：此处内容仅属于当前选中的站点，写文与翻新时只注入给本站，绝不与其他站点混用。绑定新站时会自动爬取提取，你也可随时点击「🔍 自动检索」更新或手动增删改。
+        </div>
+        <div id="gfhIndexSummary" style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;"></div>
+        <div id="structuredFactsGrid" class="grid-2" style="gap:12px;">
+          <div>
+            <label>🏢 品牌与实体身份（每行一条）</label>
+            <textarea id="fact_brand_entity" rows="3" placeholder="点击右上角「🔍 自动检索本站内容」自动提取，或手动补充品牌全称、定位、所在地、官方域名"></textarea>
+          </div>
+          <div>
+            <label>⚙️ 产品/服务与核心参数（每行一条）</label>
+            <textarea id="fact_specs_products" rows="3" placeholder="自动提取核心产品、技术规格、材质标准、支持平台或功能特性"></textarea>
+          </div>
+          <div>
+            <label>💰 价格区间、交期与 SLA（每行一条）</label>
+            <textarea id="fact_pricing_delivery" rows="3" placeholder="自动提取套餐定价、FOB 报价区间、免费试用、起订量、交期与质保政策"></textarea>
+          </div>
+          <div>
+            <label>🏆 资质认证、实测数据与背书（每行一条）</label>
+            <textarea id="fact_proof_authority" rows="3" placeholder="自动提取 ISO/CE/SOC2 认证、实测数据、客户规模或行业研究数据"></textarea>
+          </div>
+          <div>
+            <label>✨ 核心差异化与独特优势（每行一条）</label>
+            <textarea id="fact_differentiators" rows="3" placeholder="自动提取独家技术/方法论与相比竞品的明确差异点"></textarea>
+          </div>
+          <div>
+            <label>💬 高频买家问答与标准口径（每行一条）</label>
+            <textarea id="fact_qa_evidence" rows="3" placeholder="自动提取官网 FAQ 与常见采购/使用疑问的官方标准回答"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card B: Global Fact Hub Bidirectional Bridge (Only for domains tracked in GFH) -->
+      <section class="card">
+        <h2>
+          <span>🌐 Global Fact Hub 双向桥接（仅针对已在 GFH 建项监控的站点）</span>
+          <div class="inline">
+            <button id="btnSyncGfh" class="btn btn-primary btn-sm" onclick="syncGfhContext()">🔄 同步本站 GFH 上下文</button>
             <button id="btnLoadRetests" class="btn btn-ghost btn-sm" onclick="loadGfhRetests()">📅 查看 7 天复测队列</button>
           </div>
         </h2>
-        <div id="gfhStatusBanner" class="hint" style="margin-bottom:12px;">正在读取 GFH 桥接状态...</div>
-        <div class="grid-2" style="gap:16px;">
-          <!-- Left: Single-Site First-Party Facts (Information Gain) -->
-          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:rgba(15,23,42,0.35);">
-            <h3 style="margin:0 0 8px;font-size:0.95rem;">📊 单站一手事实库（每篇写文/翻新自动注入，拒绝纯重写）</h3>
-            <div id="gfhIndexSummary" style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;">尚未同步 GFH AI Citation Index 实测数据</div>
-            <label>手动补充本站独家一手数据 / 参数 / 报价区间 / 案例（每行一条，所有客户站均可填写）</label>
-            <textarea id="gfhManualFacts" rows="5" placeholder="例：Our factory holds ISO 9001 & CE EN 1090-2 certifications with 18-day average fabrication lead time&#10;例：Standard 2000㎡ clear-span steel warehouse turnkey cost in 2026 ranges from $68 to $95/㎡ FOB"></textarea>
-            <details style="margin-top:8px;">
-              <summary style="cursor:pointer;font-size:0.8rem;color:var(--muted);">⚙️ 高级：自定义本站 GFH 桥接地址 / Token（主站 globalfacthub 自动复用 webhook_secret，无需重复填）</summary>
-              <div class="grid-2" style="gap:8px;margin-top:8px;">
-                <div><label>GFH 服务地址</label><input id="gfhBridgeUrl" autocomplete="off" placeholder="https://app.globalfacthub.com" /></div>
-                <div><label>GFH Bridge Token</label><input id="gfhBridgeToken" autocomplete="off" placeholder="留空复用默认/不修改" /></div>
-              </div>
-            </details>
-            <div class="inline" style="margin-top:10px;">
-              <button class="btn btn-success btn-sm" onclick="saveSiteFacts()">💾 保存一手事实与桥接配置</button>
-              <span class="hint" style="margin:0;">写新文 &amp; 自愈翻新会自动引用</span>
-            </div>
+        <div id="gfhStatusBanner" class="hint" style="margin-bottom:10px;">正在读取 GFH 桥接状态...</div>
+        <details style="margin-bottom:10px;">
+          <summary style="cursor:pointer;font-size:0.8rem;color:var(--muted);">⚙️ 配置本站 GFH 桥接地址 / Token（主站 globalfacthub 自动免密复用 bearer_token；若客户站也在 GFH 建了监控项目，可在此填入该站 Token）</summary>
+          <div class="grid-2" style="gap:8px;margin-top:8px;">
+            <div><label>GFH 服务地址</label><input id="gfhBridgeUrl" autocomplete="off" placeholder="https://app.globalfacthub.com" /></div>
+            <div><label>本站 GFH Bridge Token</label><input id="gfhBridgeToken" autocomplete="off" placeholder="留空复用默认/不修改" /></div>
           </div>
-
-          <!-- Right: Citation Gaps Dispatch Table + 7-Day Retests -->
-          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:rgba(15,23,42,0.35);">
-            <h3 style="margin:0 0 8px;font-size:0.95rem;">🎯 GFH AI 引用缺口派单台（4–20 名冲刺翻新 / 缺口建文）</h3>
-            <div style="max-height:230px;overflow:auto;">
-              <table>
-                <thead><tr><th>优先级 / 动作</th><th>买家真实提问 / 未被引用引擎</th><th>操作</th></tr></thead>
-                <tbody id="gfhGapsBody"><tr><td colspan="3" style="color:var(--muted);text-align:center;">点击右上角「🔄 一键同步 GFH 上下文」拉取引用缺口、一手数据、AI 偏爱目录与站内指南</td></tr></tbody>
-              </table>
-            </div>
-            <div id="gfhRetestsBox" style="margin-top:10px;font-size:0.78rem;color:var(--muted);"></div>
+          <div class="inline" style="margin-top:8px;">
+            <button class="btn btn-success btn-sm" onclick="saveSiteFacts()">💾 保存本站 GFH 桥接配置</button>
           </div>
+        </details>
+        <div style="max-height:240px;overflow:auto;">
+          <table>
+            <thead><tr><th>优先级 / 动作</th><th>买家真实提问 / 未被引用引擎</th><th>操作</th></tr></thead>
+            <tbody id="gfhGapsBody"><tr><td colspan="3" style="color:var(--muted);text-align:center;">若当前站点已在 Global Fact Hub 建项监控，点击右上角「🔄 同步本站 GFH 上下文」即可拉取引用缺口、一手基准、AI 偏爱目录与指南内链</td></tr></tbody>
+          </table>
         </div>
+        <div id="gfhRetestsBox" style="margin-top:10px;font-size:0.78rem;color:var(--muted);"></div>
       </section>
 
       <div class="grid-2">
@@ -1816,38 +1842,49 @@
       }
     }
 
+    const FACT_KEYS = ['brand_entity', 'specs_products', 'pricing_delivery', 'proof_authority', 'differentiators', 'qa_evidence'];
     let cachedGfhGaps = [];
 
     function renderGfhPanel(gfh) {
       if (!gfh) return;
       cachedGfhGaps = Array.isArray(gfh.citation_gaps) ? gfh.citation_gaps : [];
+      document.getElementById('factsSiteBadge').textContent = `${gfh.site_id} (${gfh.domain || ''})`;
+
+      const fpf = gfh.first_party_facts || {};
+      const sf = fpf.structured_facts || {};
+      for (const k of FACT_KEYS) {
+        const el = document.getElementById(`fact_${k}`);
+        if (el) el.value = (sf[k] || []).join('\n');
+      }
+      const totalStructured = FACT_KEYS.reduce((s, k) => s + (sf[k] || []).length, 0);
+      const crawledCount = (fpf.extracted_pages || []).length;
+      const idx = fpf.ai_citation_index;
+      const idxEl = document.getElementById('gfhIndexSummary');
+      const parts = [];
+      if (totalStructured > 0) {
+        parts.push(`✅ 本站已提取/保存 <strong>${totalStructured} 条</strong> 分类一手事实${crawledCount ? `（来自本站 ${crawledCount} 个实时页面）` : ''}`);
+      } else {
+        parts.push('⚪ 本站尚未检索一手事实，点击右上角「🔍 自动检索本站内容提取 6 类事实」一键抓取');
+      }
+      if (idx && idx.leaderboard_summary) {
+        const s = idx.leaderboard_summary;
+        parts.push(`｜🌐 已叠加 GFH <strong>${idx.report_title || 'AI Citation Index'}</strong>（实测 ${s.domains_audited || 0} 域名 · llms.txt ${s.llms_txt_adoption_pct}% · 平均分 ${s.avg_readiness_score}）`);
+      }
+      idxEl.innerHTML = parts.join(' ');
+
       const banner = document.getElementById('gfhStatusBanner');
       const syncInfo = gfh.last_synced_at
         ? ` · 上次同步 ${new Date(gfh.last_synced_at).toLocaleString()}`
         : '';
       const st = gfh.stats || {};
       const statsStr = gfh.stats
-        ? `（缺口 ${st.gaps_total || 0} 条 · 一手品牌事实 ${st.brand_facts_count || 0} 条 · 指南内链 +${st.guides_added || 0} · AI偏爱目录 +${st.dirs_imported || 0}）`
+        ? `（缺口 ${st.gaps_total || 0} 条 · 指南内链 +${st.guides_added || 0} · AI偏爱目录 +${st.dirs_imported || 0}）`
         : '';
       banner.textContent = gfh.configured
-        ? `✅ GFH 桥接已就绪 (${gfh.domain} · 密钥来源: ${gfh.token_source})${syncInfo} ${statsStr}`
-        : `⚪ 当前站点 (${gfh.domain || gfh.site_id}) 未配置 GFH Token（你仍可在左侧自由维护「单站一手事实库」，写文和翻新会自动注入；如需同步 GFH 引用缺口与 7 天复测，展开下方高级选项填入 GFH Token 即可）`;
+        ? `✅ 当前站点 (${gfh.domain}) 已接入 Global Fact Hub 桥接（密钥来源: ${gfh.token_source}）${syncInfo} ${statsStr}`
+        : `⚪ 当前站点 (${gfh.domain || gfh.site_id}) 未绑定 Global Fact Hub 监控项目（不影响上方独立一手事实库正常使用；如该客户站也已在 GFH 建项，展开下方填入 GFH Token 即可同步该站的引用缺口与 7 天复测）`;
 
       document.getElementById('gfhBridgeUrl').value = gfh.bridge_url || 'https://app.globalfacthub.com';
-
-      const fpf = gfh.first_party_facts || {};
-      document.getElementById('gfhManualFacts').value = (fpf.manual_facts || []).join('\n');
-
-      const idx = fpf.ai_citation_index;
-      const idxEl = document.getElementById('gfhIndexSummary');
-      if (idx && idx.leaderboard_summary) {
-        const s = idx.leaderboard_summary;
-        idxEl.innerHTML = `✅ 已同步 <strong>${idx.report_title || 'AI Citation Index'}</strong>：实测 ${s.domains_audited || 0} 个域名 · llms.txt 普及率 ${s.llms_txt_adoption_pct}% · JSON-LD ${s.jsonld_adoption_pct}% · 平均分 ${s.avg_readiness_score}（另含 ${(fpf.brand_facts || []).length} 条品牌事实）`;
-      } else if ((fpf.brand_facts || []).length) {
-        idxEl.textContent = `✅ 已同步 ${fpf.brand_facts.length} 条 GFH 品牌事实`;
-      } else {
-        idxEl.textContent = '尚未同步 GFH 一手基准数据（可在下方手动填写，或点击右上角一键同步）';
-      }
 
       const tbody = document.getElementById('gfhGapsBody');
       tbody.innerHTML = cachedGfhGaps.length
@@ -1867,7 +1904,25 @@
               </button>
             </td>
           </tr>`).join('')
-        : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无引用缺口（点击右上角「🔄 一键同步 GFH 上下文」拉取最新数据）</td></tr>`;
+        : `<tr><td colspan="3" style="color:var(--muted);text-align:center;">暂无引用缺口（仅对已在 Global Fact Hub 建项并点击「🔄 同步本站 GFH 上下文」的站点显示）</td></tr>`;
+    }
+
+    async function extractSiteFacts() {
+      const siteId = document.getElementById('autoSiteSelect').value;
+      if (!siteId) return showToast('请先选择站点', true);
+      const btn = document.getElementById('btnExtractFacts');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在检索本站页面并提取 6 类事实...';
+      try {
+        const res = await api(`/api/autonomous/facts/extract/${encodeURIComponent(siteId)}`, { method: 'POST' });
+        showToast(`🔍 已从 "${siteId}" 的 ${(res.pages_crawled || []).length} 个实时页面自动提取 ${res.total_facts || 0} 条分类一手事实！`);
+        await loadAutonomousAll();
+      } catch (err) {
+        showToast('自动检索提取失败: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 自动检索本站内容提取 6 类事实';
+      }
     }
 
     async function syncGfhContext() {
@@ -1885,27 +1940,31 @@
         showToast('GFH 同步失败: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🔄 一键同步 GFH 上下文';
+        btn.textContent = '🔄 同步本站 GFH 上下文';
       }
     }
 
     async function saveSiteFacts() {
       const siteId = document.getElementById('autoSiteSelect').value;
       if (!siteId) return showToast('请先选择站点', true);
-      const manualFacts = document.getElementById('gfhManualFacts').value;
+      const structured_facts = {};
+      for (const k of FACT_KEYS) {
+        const el = document.getElementById(`fact_${k}`);
+        structured_facts[k] = el ? el.value : '';
+      }
       const gfhBridgeUrl = document.getElementById('gfhBridgeUrl').value.trim();
       const gfhBridgeToken = document.getElementById('gfhBridgeToken').value.trim();
       try {
         await api(`/api/autonomous/gfh/facts/${encodeURIComponent(siteId)}`, {
           method: 'PUT',
           body: JSON.stringify({
-            manual_facts: manualFacts,
+            structured_facts,
             gfh_bridge_url: gfhBridgeUrl,
             ...(gfhBridgeToken ? { gfh_bridge_token: gfhBridgeToken } : {}),
           }),
         });
         document.getElementById('gfhBridgeToken').value = '';
-        showToast(`💾 站点 "${siteId}" 的一手事实库与桥接配置已保存！`);
+        showToast(`💾 站点 "${siteId}" 的 6 类一手事实库与配置已独立保存！`);
         await loadAutonomousAll();
       } catch (err) {
         showToast('保存失败: ' + err.message, true);

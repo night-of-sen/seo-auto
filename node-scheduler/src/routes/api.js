@@ -11,6 +11,7 @@ import {
 } from '../media/generator.js';
 import { createBacklinksRouter } from './backlinksApi.js';
 import { createAutonomousRouter } from './autonomousApi.js';
+import { getSiteFirstPartyFacts, extractSiteFactsFromWebsite } from '../autonomous/gfhBridge.js';
 
 export function createApiRouter({ store, scrapeQueue, publishQueue, fissionQueue = null, healQueue = null }) {
   const router = express.Router();
@@ -81,7 +82,15 @@ export function createApiRouter({ store, scrapeQueue, publishQueue, fissionQueue
       }
 
       const saved = store.upsertDynamicSite(cleanId, config_block);
-      res.status(201).json({ saved: true, site_id: cleanId, site: saved });
+
+      // Auto-extract 6-category AI-Search first-party facts from the newly bound site in background (strictly isolated to cleanId)
+      const existingFacts = getSiteFirstPartyFacts({ store, siteId: cleanId });
+      const hasAnyFacts = Object.values(existingFacts.structured_facts || {}).some((arr) => arr.length > 0);
+      if (!hasAnyFacts) {
+        extractSiteFactsFromWebsite({ store, site: { id: cleanId, ...saved } }).catch(() => {});
+      }
+
+      res.status(201).json({ saved: true, site_id: cleanId, site: saved, auto_extracting_facts: !hasAnyFacts });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

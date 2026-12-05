@@ -13,12 +13,14 @@ import { autoSyndicateArticle } from '../backlinks/syndicator.js';
 import { pingBacklinkUrls } from '../backlinks/indexer.js';
 import { getAvailableMediaProviders, generateAiVideo } from '../media/generator.js';
 import {
+  FACT_CATEGORIES,
   resolveGfhBridgeConfig,
   getSiteFirstPartyFacts,
   saveSiteFirstPartyFacts,
   getCachedGfhSnapshot,
   syncGfhContextForSite,
   fetchGfhRetests,
+  extractSiteFactsFromWebsite,
 } from '../autonomous/gfhBridge.js';
 
 function extractVisualPromptFromScript(scriptText, fallbackTitle = '') {
@@ -548,6 +550,7 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
         bridge_url: bridge.baseUrl,
         configured: bridge.configured,
         token_source: bridge.tokenSource,
+        fact_categories: FACT_CATEGORIES,
         first_party_facts: facts,
         citation_gaps: snapshot.citation_gaps || [],
         last_synced_at: snapshot.last_synced_at || null,
@@ -555,6 +558,16 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
       });
     } catch (err) {
       res.status(404).json({ error: err.message });
+    }
+  });
+
+  router.post('/facts/extract/:siteId', async (req, res) => {
+    try {
+      const site = getSiteConfig(req.params.siteId);
+      const result = await extractSiteFactsFromWebsite({ store, site });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
     }
   });
 
@@ -590,19 +603,17 @@ export function createAutonomousRouter({ store, scrapeQueue = null, fissionQueue
         store.upsertSiteCredentials(site.id, nextCreds);
       }
 
-      // Parse newline-separated or array manual first-party facts
-      let manualFacts = body.manual_facts;
-      if (typeof manualFacts === 'string') {
-        manualFacts = manualFacts
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean);
+      const patch = {};
+      if (body.structured_facts && typeof body.structured_facts === 'object') {
+        patch.structured_facts = body.structured_facts;
       }
-      const saved = saveSiteFirstPartyFacts({
-        store,
-        siteId: site.id,
-        patch: Array.isArray(manualFacts) ? { manual_facts: manualFacts } : {},
-      });
+      if (body.manual_facts !== undefined) {
+        patch.manual_facts = typeof body.manual_facts === 'string'
+          ? body.manual_facts.split('\n').map((s) => s.trim()).filter(Boolean)
+          : Array.isArray(body.manual_facts) ? body.manual_facts : [];
+      }
+
+      const saved = saveSiteFirstPartyFacts({ store, siteId: site.id, patch });
       const bridge = resolveGfhBridgeConfig({ store, site });
       res.json({
         saved: true,

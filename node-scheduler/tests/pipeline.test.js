@@ -15,7 +15,9 @@ import { healSingleArticle, auditArticleHealth } from '../src/autonomous/healer.
 import {
   resolveGfhBridgeConfig,
   saveSiteFirstPartyFacts,
+  getSiteFirstPartyFacts,
   formatFirstPartyFactsForPrompt,
+  extractSiteFactsFromWebsite,
 } from '../src/autonomous/gfhBridge.js';
 import { buildSeoPrompts } from '../src/ai/prompts.js';
 
@@ -428,6 +430,43 @@ test('GFH bridge config, First-Party Facts, @graph Schema deduplication, and #4-
     });
     assert.equal(health.recommended_heal, true);
     assert.ok(health.issues.some((i) => i.includes('4-20名AI概览潜力页')));
+  } finally {
+    store.close();
+  }
+});
+
+test('extractSiteFactsFromWebsite auto-populates 6 AI-search categories strictly isolated per site', async () => {
+  const store = createDatabase(':memory:');
+  try {
+    const synthSite = {
+      id: 'synthplay',
+      name: 'SynthPlay Games',
+      domain: 'https://synthplay.games',
+      style_profile: 'saas-dense',
+      auto_discovery: { seed_keywords: ['free browser games', 'html5 arcade'] },
+    };
+    const steelSite = {
+      id: 'guoyusteelstructure',
+      name: 'Guoyu Steel',
+      domain: 'https://guoyusteelstructure.com',
+      style_profile: 'b2b-industrial',
+      auto_discovery: { seed_keywords: ['prefab steel warehouse'] },
+    };
+
+    const resA = await extractSiteFactsFromWebsite({ store, site: synthSite });
+    const resB = await extractSiteFactsFromWebsite({ store, site: steelSite });
+
+    assert.equal(resA.extracted, true);
+    assert.ok(resA.total_facts >= 6);
+    assert.equal(resB.extracted, true);
+
+    const factsA = formatFirstPartyFactsForPrompt(getSiteFirstPartyFacts({ store, siteId: 'synthplay' }));
+    const factsB = formatFirstPartyFactsForPrompt(getSiteFirstPartyFacts({ store, siteId: 'guoyusteelstructure' }));
+
+    assert.match(factsA, /synthplay\.games/);
+    assert.doesNotMatch(factsA, /guoyusteelstructure\.com/);
+    assert.match(factsB, /guoyusteelstructure\.com/);
+    assert.doesNotMatch(factsB, /synthplay\.games/);
   } finally {
     store.close();
   }
